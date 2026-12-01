@@ -16,8 +16,9 @@ a fresh context with the text in front of you and nothing else, recorded in the
 session log as `cold_read: no`. Section and draft mode: always. A single
 paragraph: when an agent is available.
 
-**What it gets.** The output, the active profile path (from
-`cowriter.py profile`), the slot and the register. Never the input, never the
+**What it gets.** The output, the rendered profile path for the genre (from
+`cowriter.py profile --genre G --render`), the genre, the slot and the
+register. Never the input, never the
 content list, never the writer's reasoning — a reader told what a passage was
 meant to do reads what it was meant to do.
 
@@ -28,7 +29,9 @@ meant to do reads what it was meant to do.
 > profile is `<profile path>`; read it whole, specimens first (if any exist; on
 > a `0.0.0` starter profile with no specimens yet, judge against generic
 > LLM-isms, mannered phrasing, and the profile's starter rules). The passage is
-> a `<slot>` from a `<journal | workshop>` paper.
+> a `<slot>` from a `<register>` `<genre>` (for example a `results` slot
+> from a `journal` paper, a `step` from a `notebook` tutorial, an `aims`
+> slot from an `nsf` grant).
 >
 > Answer three questions, each item with the sentence quoted.
 > 1. Which sentences read as a model imitating the author (or defaulting to

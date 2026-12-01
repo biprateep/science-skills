@@ -8,39 +8,53 @@ repository, at ``$CO_WRITER_HOME`` (default ``~/.co-writer``), so the
 location never depends on the agent's working directory::
 
     ~/.co-writer/
-    ├── profile/                  personal voice-profile.md, counterexamples.md,
-    │                             lexicon.json (or symlink to a private repo)
-    ├── papers.json               paper id -> repository root, .tex files
-    ├── papers/<paper>/log/       YYYY-MM-DD-NN.md, one per rewrite or session
-    ├── papers/<paper>/snapshots/ the .tex as found at each harvest
-    ├── pairs.jsonl               the database: draft -> delivered -> accepted
-    ├── pairs.md                  the same, readable, newest first
-    ├── packets/                  what the next digest reads
-    ├── proposals/                what a digest proposes; the author rules
-    └── state.json                harvest cache, digest bookkeeping
+    ├── profile/                     the personal voice (or a symlink to a
+    │   ├── core/                    private repo): what holds in every genre
+    │   └── genres/<genre>/          one overlay per genre (paper, tutorial,
+    │                                blog, grant, book, or one the author adds)
+    ├── rendered/<genre>.md          core + overlay, the file a writer reads
+    ├── documents.json               document id -> root, files -> genre
+    ├── documents/<doc>/log/         YYYY-MM-DD-NN.md, one per rewrite
+    ├── documents/<doc>/snapshots/   each file as found at each harvest
+    ├── pairs.jsonl                  draft -> delivered -> accepted
+    ├── pairs.md                     the same, readable, newest first
+    ├── packets/<stamp>-<genre>/     what the next digest of a genre reads
+    ├── proposals/                   what a digest proposes; the author rules
+    └── state.json                   harvest cache, digest bookkeeping
+
+Each layer directory holds ``voice-profile.md``, ``counterexamples.md`` and
+``lexicon.json`` (and, where the author has them, ``extraction-report.md`` and
+``interview.md``). The genres the engine knows, with their slots, registers
+and routing signals, are in ``references/genres.json``; a profile adds or
+extends one with ``genres/<genre>/genre.json``.
 
 Subcommands::
 
-    cowriter.py init     [--link DIR]
-    cowriter.py profile  [--json]
-    cowriter.py log      --file TEX --agent A --slot S --register R
+    cowriter.py init     [--link DIR] [--genre G]
+    cowriter.py profile  [--genre G] [--render] [--json]
+    cowriter.py route    --file F [--set GENRE[/REGISTER]] [--json]
+    cowriter.py log      --file F --agent A --slot S [--genre G] [--register R]
                          --input IN --output OUT [--note ..] [--unsure ..]
-    cowriter.py session  --file TEX --agent A --asked .. --produced ..
-                         --wrong ..
-    cowriter.py harvest  [--paper P] [--rebuild] [--add TEX]
+    cowriter.py session  --file F --agent A --asked .. --produced .. --wrong ..
+    cowriter.py harvest  [--doc D] [--rebuild] [--add FILE]
     cowriter.py status   [--brief]
-    cowriter.py packet
+    cowriter.py doc      DOC [--evidence full|weak] [--note TEXT]
+    cowriter.py packet   [--genre G]
     cowriter.py file     PACKET
     cowriter.py migrate  DIR [DIR ...]
+    cowriter.py migrate-profile [--dry-run]
 
 ``log`` and ``session`` are the only way an entry is written; agents call
-them instead of writing the file. ``harvest`` reads the co-writer logs, the
-paper's git history, the Claude Code transcripts under ``~/.claude/projects``,
-the Codex rollouts under ``$CODEX_HOME`` (default ``~/.codex``) and the
-Antigravity conversations under ``~/.gemini/antigravity`` (SQLite with
-protobuf payloads, decoded without a schema), and joins them into records
-of what the author wrote, what an agent delivered, and what the author
-kept. ``packet`` collects the records a digest has not yet seen, and
+them instead of writing the file. ``route`` says which genre a file belongs
+to and records the author's answer when the signals are weak. ``harvest``
+reads the co-writer logs, each document's git history, the Claude Code
+transcripts under ``~/.claude/projects``, the Codex rollouts under
+``$CODEX_HOME`` (default ``~/.codex``) and the Antigravity conversations
+under ``~/.gemini/antigravity`` (SQLite with protobuf payloads, decoded
+without a schema), and joins them, file by file and in each file's own
+format (LaTeX, Markdown/MyST, py:percent, Jupyter), into records of what the
+author wrote, what an agent delivered, and what the author kept. ``packet``
+collects the records a digest has not yet seen, one packet per genre, and
 ``file`` records the proposal the digest wrote from them.
 
 Standard library only.
@@ -67,7 +81,6 @@ from typing import Any
 
 SKILL_DIR = pathlib.Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = SKILL_DIR / "references" / "templates"
-PROFILE_FILES = ("voice-profile.md", "counterexamples.md", "lexicon.json")
 CLAUDE_PROJECTS = pathlib.Path.home() / ".claude" / "projects"
 CODEX_HOME = pathlib.Path(
     os.environ.get("CODEX_HOME", pathlib.Path.home() / ".codex")
@@ -76,30 +89,34 @@ ANTIGRAVITY_CONVERSATIONS = (
     pathlib.Path.home() / ".gemini" / "antigravity" / "conversations"
 )
 
-SLOTS = (
-    "abstract",
-    "intro-opener",
-    "gap",
-    "methods",
-    "definition",
-    "equation",
-    "results",
-    "interpretation",
-    "limitation",
-    "close",
-    "caption",
-    "appendix",
-    "mixed",
+GENRES_FILE = SKILL_DIR / "references" / "genres.json"
+LAYER_FILES = ("voice-profile.md", "counterexamples.md", "lexicon.json")
+# Files the harvester and the router read as documents. A .tex anywhere in a
+# document's repository counts; any other suffix only for a registered file,
+# so a repository's code is never read as prose.
+DOC_SUFFIXES = (
+    ".tex",
+    ".md",
+    ".markdown",
+    ".qmd",
+    ".rst",
+    ".mdx",
+    ".txt",
+    ".py",
+    ".ipynb",
 )
-REGISTERS = ("journal", "workshop")
+_DOC_EXT = r"(?:tex|md|markdown|qmd|rst|mdx|txt|py|ipynb)"
+_DOC_PATH = re.compile(r"([\w./~+-]+\." + _DOC_EXT + r")\b")
 AGENTS = ("claude-code", "codex", "antigravity", "other")
 FRONTMATTER_KEYS = (
     "id",
     "date",
     "agent",
     "profile_version",
-    "paper",
+    "core_version",
+    "document",
     "file",
+    "genre",
     "slot",
     "register",
     "cold_read",
@@ -122,7 +139,7 @@ DRAFT_AGENT = 0.9
 
 
 # ---------------------------------------------------------------------------
-# Store paths and the paper registry.
+# Store paths and the document registry.
 # ---------------------------------------------------------------------------
 
 
@@ -135,6 +152,38 @@ def store_home() -> pathlib.Path:
     return home
 
 
+def transcript_homes() -> list[pathlib.Path]:
+    """Returns the extra folders whose agent transcripts harvest also reads.
+
+    Each is laid out like a home directory (``.claude/projects``,
+    ``.codex/sessions``, ``.gemini/antigravity/conversations``): for example
+    an unpacked export of another machine. They are listed in the store's
+    ``transcript-homes.json`` and added with ``cowriter.py homes --add``.
+    """
+    listed = _read_json(store_home() / "transcript-homes.json", [])
+    return [pathlib.Path(entry["path"]) for entry in listed]
+
+
+def _transcript_dirs(kind: str) -> list[pathlib.Path]:
+    """Returns this machine's transcript folder of ``kind``, then the extras.
+
+    Args:
+        kind: ``claude`` (projects), ``codex`` (a Codex home) or
+            ``antigravity`` (conversations).
+    """
+    local = {
+        "claude": CLAUDE_PROJECTS,
+        "codex": CODEX_HOME,
+        "antigravity": ANTIGRAVITY_CONVERSATIONS,
+    }[kind]
+    relative = {
+        "claude": pathlib.Path(".claude", "projects"),
+        "codex": pathlib.Path(".codex"),
+        "antigravity": pathlib.Path(".gemini", "antigravity", "conversations"),
+    }[kind]
+    return [local, *(home / relative for home in transcript_homes())]
+
+
 def _read_json(path: pathlib.Path, default: Any) -> Any:
     if not path.exists():
         return default
@@ -145,15 +194,14 @@ def _read_json(path: pathlib.Path, default: Any) -> Any:
 def _write_json(path: pathlib.Path, data: Any) -> None:
     tmp = path.with_suffix(".tmp")
     with tmp.open("w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1, sort_keys=True)
+        json.dump(data, f, indent=1, ensure_ascii=False)
     tmp.replace(path)
 
 
 def git_root(path: pathlib.Path) -> pathlib.Path | None:
-    """Returns the git work tree holding ``path``, or None outside one."""
-    start = path if path.is_dir() else path.parent
+    """Returns the root of the git repository holding ``path``, if any."""
     result = subprocess.run(
-        ["git", "-C", str(start), "rev-parse", "--show-toplevel"],
+        ["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
         capture_output=True,
         text=True,
         check=False,
@@ -163,40 +211,297 @@ def git_root(path: pathlib.Path) -> pathlib.Path | None:
     return pathlib.Path(result.stdout.strip())
 
 
-def register_paper(tex: pathlib.Path, paper: str | None = None) -> str:
-    """Records the paper a .tex file belongs to and returns its id.
+def load_registry() -> dict[str, Any]:
+    """Returns ``documents.json``, migrating a version-1 store on first use.
 
-    The id is the name of the git repository holding the file (for example
-    ``my-paper``), so it is the same from any working directory.
+    Version 1 kept ``papers.json`` (files as a list) and ``papers/<id>/``.
+    Version 2 keeps ``documents.json``, whose ``files`` maps each relative
+    path to its ``genre``, ``register`` and how the genre was decided
+    (``source``: ``author``, ``registry`` or ``inferred``), and
+    ``documents/<id>/``. Old files are routed once, by their signals.
+    """
+    home = store_home()
+    path = home / "documents.json"
+    if path.exists():
+        return _read_json(path, {})
+    old = home / "papers.json"
+    registry: dict[str, Any] = {}
+    if old.exists():
+        for doc, info in _read_json(old, {}).items():
+            root = pathlib.Path(info.get("root", "."))
+            files = {}
+            for relative in info.get("files") or []:
+                found = route(root / relative, use_registry=False)
+                files[relative] = {
+                    "genre": found["genre"],
+                    "register": found["register"],
+                    "source": "inferred",
+                }
+            registry[doc] = {"root": str(root), "files": files}
+        if (home / "papers").is_dir() and not (home / "documents").exists():
+            (home / "papers").rename(home / "documents")
+        old.rename(home / "papers.json.v1")
+    _write_json(path, registry)
+    return registry
+
+
+def save_registry(registry: dict[str, Any]) -> None:
+    """Writes ``documents.json``."""
+    _write_json(store_home() / "documents.json", registry)
+
+
+def register_document(
+    path: pathlib.Path,
+    doc: str | None = None,
+    genre: str | None = None,
+    register: str | None = None,
+) -> tuple[str, str, dict[str, Any]]:
+    """Records the document a file belongs to, and the file's genre.
+
+    The document id is the name of the git repository holding the file (for
+    example ``my-paper``), so it is the same from any working directory. A
+    file seen for the first time is routed; an explicit ``genre`` (the
+    author's word) replaces whatever was recorded.
 
     Args:
-        tex: Path of the .tex file, absolute or relative to the cwd.
-        paper: An explicit id, overriding the repository name.
+        path: The file, absolute or relative to the cwd.
+        doc: An explicit document id, overriding the repository name.
+        genre: The genre, when the author or the caller knows it.
+        register: The register within the genre.
 
     Returns:
-        The paper id.
+        The document id, the file's path relative to the document root, and
+        the file's registry entry (``genre``, ``register``, ``source``).
     """
-    tex = tex.expanduser().resolve()
-    root = git_root(tex) or tex.parent
-    if paper is None:
-        paper = root.name
-    registry_path = store_home() / "papers.json"
-    registry = _read_json(registry_path, {})
-    entry = registry.setdefault(paper, {"root": str(root), "files": []})
+    path = path.expanduser().resolve()
+    root = git_root(path) or path.parent
+    if doc is None:
+        doc = root.name
+    registry = load_registry()
+    entry = registry.setdefault(doc, {"root": str(root), "files": {}})
     entry["root"] = str(root)
-    relative = str(tex.relative_to(root)) if tex.is_relative_to(root) else ""
-    if relative and relative not in entry["files"]:
-        entry["files"].append(relative)
-    _write_json(registry_path, registry)
-    return paper
+    relative = str(path.relative_to(root)) if path.is_relative_to(root) else ""
+    key = relative or "-"
+    info = entry["files"].get(key)
+    if info is None:
+        found = route(path, use_registry=False)
+        info = {
+            "genre": found["genre"],
+            "register": found["register"],
+            "source": "inferred",
+        }
+    if genre:
+        info["genre"], info["source"] = genre, "author"
+        if not register:
+            info["register"] = genre_spec(genre).get("default_register", "")
+    if register:
+        info["register"] = register
+    entry["files"][key] = info
+    save_registry(registry)
+    return doc, relative, info
 
 
-def paper_dir(paper: str) -> pathlib.Path:
-    """Returns ``papers/<paper>`` in the store, creating its subdirectories."""
-    base = store_home() / "papers" / paper
+def document_dir(doc: str) -> pathlib.Path:
+    """Returns ``documents/<doc>`` in the store, creating its subdirectories."""
+    load_registry()  # Moves a version-1 papers/ directory into place.
+    base = store_home() / "documents" / doc
     for sub in ("log", "snapshots"):
         (base / sub).mkdir(parents=True, exist_ok=True)
     return base
+
+
+# ---------------------------------------------------------------------------
+# Genres and routing.
+# ---------------------------------------------------------------------------
+
+
+def load_genres() -> dict[str, dict[str, Any]]:
+    """Returns every genre: the engine's, extended by the profile's own.
+
+    A profile's ``genres/<genre>/genre.json`` adds a genre or extends one:
+    its lists are appended to the engine's, its other fields replace them.
+    A genre directory without one is a genre with the generic defaults.
+    """
+    genres = {
+        name: spec
+        for name, spec in _read_json(GENRES_FILE, {}).items()
+        if not name.startswith("_")
+    }
+    base = profile_dir() / "genres"
+    if base.is_dir():
+        for directory in sorted(p for p in base.iterdir() if p.is_dir()):
+            spec = genres.setdefault(
+                directory.name,
+                {
+                    "title": directory.name,
+                    "registers": ["default"],
+                    "default_register": "default",
+                    "slots": ["mixed"],
+                    "signals": {},
+                },
+            )
+            extra = _read_json(directory / "genre.json", {})
+            for field, value in extra.items():
+                if isinstance(value, list) and isinstance(
+                    spec.get(field), list
+                ):
+                    spec[field] = [
+                        *spec[field],
+                        *(v for v in value if v not in spec[field]),
+                    ]
+                else:
+                    spec[field] = value
+    return genres
+
+
+def genre_spec(genre: str) -> dict[str, Any]:
+    """Returns one genre's spec; exits if no such genre exists."""
+    genres = load_genres()
+    if genre not in genres:
+        raise SystemExit(
+            f"unknown genre {genre!r}; known: {', '.join(sorted(genres))}. "
+            f"Add one with: cowriter.py init --genre {genre}"
+        )
+    return genres[genre]
+
+
+def _read_head(path: pathlib.Path, limit: int = 200_000) -> str:
+    """Returns the start of a file's text; a notebook's cells, joined."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")[:limit]
+    except OSError:
+        return ""
+    if path.suffix == ".ipynb":
+        text = "\n\n".join(
+            _notebook_cells(text, "markdown") + _notebook_cells(text, "code")
+        )
+    return text
+
+
+# A notebook or py:percent script with fewer prose words than this is
+# probably analysis code (the author writes every script in py:percent),
+# so its route is never more than ``low``: the author is asked.
+ROUTE_MIN_PROSE_WORDS = 150
+
+
+def _prose_words(path: pathlib.Path, head: str) -> int | None:
+    """Returns the prose words of a notebook or script, else None."""
+    if path.suffix == ".ipynb":
+        try:
+            raw = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return 0
+        prose = _markdown_prose("\n\n".join(_notebook_cells(raw, "markdown")))
+    elif path.suffix == ".py":
+        prose = prose_of(head, "py")
+    else:
+        return None
+    return len(re.findall(r"[A-Za-z]+", prose))
+
+
+def route(path: pathlib.Path, use_registry: bool = True) -> dict[str, Any]:
+    """Decides which genre a file is, and how sure that is.
+
+    The author's word, recorded in the registry, wins. Otherwise every
+    genre's signals (``references/genres.json``) are scored against the
+    file's suffix, its path inside its repository and its text; the best
+    score wins. ``confidence`` is ``high`` when the winner leads by four
+    points or more and scores at least five, ``medium`` when it leads at
+    all, and ``low`` on a tie or with no signal at all, or for a notebook
+    or script with under ``ROUTE_MIN_PROSE_WORDS`` words of prose (an
+    analysis script in py:percent is not a tutorial). An agent asks the
+    author on ``low`` and ``medium`` and records the answer with
+    ``route --set``.
+
+    Args:
+        path: The file.
+        use_registry: Whether a recorded genre for the file wins.
+
+    Returns:
+        ``genre``, ``register``, ``confidence``, ``source`` (``registry`` or
+        ``signals``), ``reasons`` (the signals that fired) and ``scores``.
+    """
+    path = path.expanduser().resolve()
+    root = git_root(path) or path.parent
+    relative = (
+        str(path.relative_to(root)) if path.is_relative_to(root) else path.name
+    )
+    if use_registry:
+        for doc, info in load_registry().items():
+            if pathlib.Path(info.get("root", "")) == root:
+                entry = info.get("files", {}).get(relative)
+                if entry and entry.get("genre"):
+                    return {
+                        "genre": entry["genre"],
+                        "register": entry.get("register", ""),
+                        "confidence": "high",
+                        "source": "registry",
+                        "document": doc,
+                        "reasons": [
+                            f"recorded for {doc}:{relative} "
+                            f"({entry.get('source', 'author')})"
+                        ],
+                        "scores": {},
+                    }
+    text = _read_head(path) if path.is_file() else ""
+    scores: dict[str, int] = {}
+    reasons: dict[str, list[str]] = {}
+    for name, spec in load_genres().items():
+        signals = spec.get("signals", {})
+        score, fired = 0, []
+        weight = signals.get("suffixes", {}).get(path.suffix)
+        if weight:
+            score += weight
+            fired.append(f"suffix {path.suffix} (+{weight})")
+        for pattern, weight in signals.get("path", {}).items():
+            if re.search(pattern, relative):
+                score += weight
+                fired.append(f"path ~ {pattern} (+{weight})")
+        for pattern, weight in signals.get("text", {}).items():
+            if text and re.search(pattern, text, re.M):
+                score += weight
+                fired.append(f"text ~ {pattern} (+{weight})")
+        scores[name], reasons[name] = score, fired
+    ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
+    best, top = ranked[0] if ranked else ("paper", 0)
+    runner = ranked[1][1] if len(ranked) > 1 else 0
+    if top == 0 or top == runner:
+        confidence = "low"
+    elif top - runner >= 4 and top >= 5:
+        confidence = "high"
+    else:
+        confidence = "medium"
+    words = _prose_words(path, text) if path.is_file() else None
+    if words is not None and words < ROUTE_MIN_PROSE_WORDS:
+        confidence = "low"
+        reasons.setdefault(best, []).append(
+            f"only {words} words of prose: probably analysis code"
+        )
+    if top == 0:
+        best = (
+            "paper"
+            if path.suffix == ".tex"
+            else "tutorial"
+            if path.suffix in (".ipynb", ".py")
+            else best
+        )
+    spec = load_genres().get(best, {})
+    return {
+        "genre": best,
+        "register": spec.get("register_by_suffix", {}).get(
+            path.suffix, spec.get("default_register", "")
+        ),
+        "confidence": confidence,
+        "source": "signals",
+        "document": "",
+        "reasons": reasons.get(best, []),
+        "scores": scores,
+    }
+
+
+# ---------------------------------------------------------------------------
+# The profile: a core and one overlay per genre.
+# ---------------------------------------------------------------------------
 
 
 def profile_dir(create: bool = False) -> pathlib.Path:
@@ -222,31 +527,98 @@ def profile_dir(create: bool = False) -> pathlib.Path:
     return target
 
 
-def profile_path(name: str) -> pathlib.Path:
-    """Returns the path to ``name`` in the active profile or starter templates.
+def is_legacy_profile() -> bool:
+    """Whether the profile is the version-1 flat layout (one paper profile)."""
+    pdir = profile_dir()
+    return (pdir / "voice-profile.md").is_file() and not (
+        pdir / "core"
+    ).is_dir()
+
+
+def layer_dir(genre: str | None = None) -> pathlib.Path:
+    """Returns ``<profile>/core`` or ``<profile>/genres/<genre>``."""
+    pdir = profile_dir()
+    if is_legacy_profile():
+        # Read-only compatibility: a flat profile is the paper overlay.
+        return pdir if genre == "paper" else pdir / "core"
+    return pdir / "core" if genre is None else pdir / "genres" / genre
+
+
+def _template(name: str, genre: str | None) -> pathlib.Path:
+    if name == "voice-profile.md":
+        if genre is None:
+            return TEMPLATES_DIR / "core.md"
+        specific = TEMPLATES_DIR / "genres" / f"{genre}.md"
+        return (
+            specific
+            if specific.exists()
+            else TEMPLATES_DIR / "genres" / "generic.md"
+        )
+    return TEMPLATES_DIR / name
+
+
+def _template_text(name: str, genre: str | None) -> str:
+    text = _template(name, genre).read_text(encoding="utf-8")
+    if genre and _template(name, genre).name == "generic.md":
+        title = load_genres().get(genre, {}).get("title", genre)
+        text = text.replace("GENRE_TITLE", title).replace("GENRE", genre)
+    return text
+
+
+def layer_file(name: str, genre: str | None = None) -> pathlib.Path:
+    """Returns a layer's file, or the starter template when it has none.
 
     Args:
-        name: Filename such as ``voice-profile.md`` or ``counterexamples.md``.
+        name: ``voice-profile.md``, ``counterexamples.md`` or ``lexicon.json``.
+        genre: The genre, or None for the core.
 
     Returns:
-        The file inside the active profile directory if it exists, otherwise
-        the bundled starter template when available.
+        The file in the active profile if it exists, else the template.
     """
-    active = profile_dir() / name
+    active = layer_dir(genre) / name
+    return active if active.exists() else _template(name, genre)
+
+
+def layer_text(name: str, genre: str | None = None) -> str:
+    """Returns a layer file's text, the starter's when the layer has none."""
+    active = layer_dir(genre) / name
     if active.exists():
-        return active
-    template = TEMPLATES_DIR / name
-    if template.exists():
-        return template
-    return active
+        return active.read_text(encoding="utf-8")
+    return _template_text(name, genre)
 
 
-def init_profile(link: pathlib.Path | None = None) -> pathlib.Path:
-    """Initializes the active profile from starter templates or a symlink.
+def layer_version(genre: str | None = None) -> str:
+    """Returns the Version field at the top of a layer's voice-profile.md."""
+    match = re.search(
+        r"\*\*Version:\*\*\s*([0-9][^\s·]*)",
+        layer_text("voice-profile.md", genre),
+    )
+    return match.group(1) if match else "unknown"
+
+
+def profile_version(genre: str | None = None) -> str:
+    """Returns the version a delivery is logged against.
+
+    ``<genre version>`` for a genre (the core's is logged beside it as
+    ``core_version``), or the core's when no genre is given.
+    """
+    return layer_version(genre)
+
+
+def init_profile(
+    link: pathlib.Path | None = None, genre: str | None = None
+) -> pathlib.Path:
+    """Initializes the profile from starter templates, or links a voice repo.
+
+    Without ``genre``, creates the core and an overlay for every genre the
+    engine knows, keeping any file that already exists. With ``genre``,
+    creates that genre's overlay only; an unknown name becomes a new genre
+    with the generic starter and a ``genre.json`` to edit.
 
     Args:
         link: Optional directory (for example a private git repository) to
             symlink at ``<store_home>/profile``.
+        genre: One genre to initialize.
 
     Returns:
         The active profile directory path.
@@ -265,27 +637,141 @@ def init_profile(link: pathlib.Path | None = None) -> pathlib.Path:
             )
         target.symlink_to(source)
         return target
+    if is_legacy_profile():
+        raise SystemExit(
+            "init: this profile has the version-1 flat layout; run "
+            "`cowriter.py migrate-profile` first"
+        )
     target = profile_dir(create=True)
-    for name in PROFILE_FILES:
-        dest = target / name
-        template = TEMPLATES_DIR / name
-        if not dest.exists() and template.exists():
-            dest.write_text(
-                template.read_text(encoding="utf-8"), encoding="utf-8"
+    known = {
+        name for name in _read_json(GENRES_FILE, {}) if not name.startswith("_")
+    }
+    layers: list[str | None] = [genre] if genre else [None, *sorted(known)]
+    for layer in layers:
+        directory = layer_dir(layer)
+        directory.mkdir(parents=True, exist_ok=True)
+        if (
+            layer
+            and layer not in known
+            and not (directory / "genre.json").exists()
+        ):
+            _write_json(
+                directory / "genre.json",
+                {
+                    "title": layer,
+                    "registers": ["default"],
+                    "default_register": "default",
+                    "slots": ["mixed"],
+                    "signals": {"suffixes": {}, "path": {}, "text": {}},
+                },
             )
+        for name in LAYER_FILES:
+            dest = directory / name
+            if not dest.exists():
+                dest.write_text(_template_text(name, layer), encoding="utf-8")
     return target
 
 
-def profile_version() -> str:
-    """Returns the Version field at the top of the active voice-profile.md."""
-    path = profile_path("voice-profile.md")
-    if not path.is_file():
-        return "0.0.0"
-    match = re.search(
-        r"\*\*Version:\*\*\s*([0-9][^\s·]*)",
-        path.read_text(encoding="utf-8"),
+def render_profile(genre: str) -> tuple[pathlib.Path, pathlib.Path]:
+    """Writes the file a writer reads for ``genre``: core, then the overlay.
+
+    Returns:
+        The rendered voice profile and the rendered counterexamples, under
+        ``<store_home>/rendered/``. Both are regenerated on every call and
+        never edited; the review edits the layers.
+    """
+    genre_spec(genre)
+    out = store_home() / "rendered"
+    out.mkdir(exist_ok=True)
+    core_v, genre_v = layer_version(None), layer_version(genre)
+    head = (
+        f"<!-- Rendered by cowriter.py profile --genre {genre} --render from "
+        f"{layer_file('voice-profile.md', None)} (core {core_v}) and "
+        f"{layer_file('voice-profile.md', genre)} ({genre} {genre_v}). Do not "
+        "edit; edit the layers. -->\n\n"
+        f"# Rendered voice profile — {genre} "
+        f"(core {core_v} + {genre} {genre_v})\n\n"
+        "Read all of it. Part I is the core and holds in every genre; Part II "
+        f'is the `{genre}` overlay. Where Part II\'s "Overrides core" names a '
+        "core rule, Part II wins for that rule; everywhere else both apply. "
+        "Specimens in Part II outrank every rule in either part.\n\n"
     )
-    return match.group(1) if match else "unknown"
+    voice = (
+        head
+        + "# Part I — core\n\n"
+        + _demote(layer_text("voice-profile.md", None))
+        + f"\n\n# Part II — genre: {genre}\n\n"
+        + _demote(layer_text("voice-profile.md", genre))
+    )
+    counter = (
+        f"# Rendered counterexamples — {genre}\n\n# Part I — core\n\n"
+        + _demote(layer_text("counterexamples.md", None))
+        + f"\n\n# Part II — genre: {genre}\n\n"
+        + _demote(layer_text("counterexamples.md", genre))
+    )
+    voice_path = out / f"{genre}.md"
+    counter_path = out / f"{genre}-counterexamples.md"
+    voice_path.write_text(voice, encoding="utf-8")
+    counter_path.write_text(counter, encoding="utf-8")
+    return voice_path, counter_path
+
+
+def _demote(markdown: str) -> str:
+    """Pushes every heading down one level, so a layer nests under its Part."""
+    return re.sub(r"^(#{1,5}) ", r"#\1 ", markdown, flags=re.M)
+
+
+def migrate_profile(dry_run: bool = False) -> list[str]:
+    """Moves a version-1 flat profile into ``genres/paper/`` under a core.
+
+    The flat profile was the paper profile, so its files move whole into the
+    paper overlay; the core and the other overlays start from the starters.
+    Nothing is split here: what in the paper profile holds in every genre
+    moves to the core only when the author rules on it ("co-writer review").
+    In a git repository the moves are ``git mv``, so history follows; nothing
+    is committed.
+
+    Returns:
+        The actions taken (or, with ``dry_run``, that would be).
+    """
+    pdir = profile_dir()
+    if not is_legacy_profile():
+        return ["profile already has the version-2 layout; nothing to do"]
+    real = pdir.resolve()
+    in_git = (real / ".git").exists()
+    actions = []
+    paper = real / "genres" / "paper"
+    names = [
+        p.name
+        for p in sorted(real.iterdir())
+        if p.is_file()
+        and p.suffix in (".md", ".json")
+        and p.name != "README.md"
+    ]
+    for name in names:
+        actions.append(f"move {name} -> genres/paper/{name}")
+        if dry_run:
+            continue
+        paper.mkdir(parents=True, exist_ok=True)
+        if (
+            in_git
+            and subprocess.run(
+                ["git", "-C", str(real), "ls-files", "--error-unmatch", name],
+                capture_output=True,
+                check=False,
+            ).returncode
+            == 0
+        ):
+            subprocess.run(
+                ["git", "-C", str(real), "mv", name, f"genres/paper/{name}"],
+                check=True,
+            )
+        else:
+            (real / name).rename(paper / name)
+    actions.append("create core/ and the other genre overlays from starters")
+    if not dry_run:
+        init_profile()
+    return actions
 
 
 # ---------------------------------------------------------------------------
@@ -295,7 +781,7 @@ def profile_version() -> str:
 
 @dataclasses.dataclass
 class Entry:
-    """One file in ``papers/<paper>/log/``.
+    """One file in ``documents/<doc>/log/``.
 
     Attributes:
         meta: Frontmatter fields, keys from FRONTMATTER_KEYS.
@@ -346,7 +832,30 @@ def parse_entry(path: pathlib.Path) -> Entry | None:
     pattern = r"^##\s+(\w+)\s*\n(.*?)(?=^##\s+\w+\s*$|\Z)"
     for title, body in re.findall(pattern, text[match.end() :], re.S | re.M):
         sections[title.capitalize()] = body.rstrip("\n")
+    if "paper" in meta:  # Version-1 entries name the document "paper".
+        meta.setdefault("document", meta.pop("paper"))
+    if not meta.get("genre"):  # Version-1 entries: a paper unless recorded.
+        meta["genre"] = _recorded_genre(
+            meta.get("document", ""), meta.get("file", "")
+        )
     return Entry(meta, sections, path)
+
+
+def _recorded_genre(doc: str, relative: str) -> str:
+    """Returns the genre on record for a document's file, else ``paper``.
+
+    A file on record wins; then the document's own default genre (set with
+    ``cowriter.py doc D --genre G``, for inline entries); then the single
+    genre all its files share.
+    """
+    info = load_registry().get(doc, {})
+    files = info.get("files", {})
+    if relative in files:
+        return files[relative].get("genre", "paper")
+    if info.get("genre"):
+        return info["genre"]
+    genres = {meta.get("genre") for meta in files.values()} - {None}
+    return genres.pop() if len(genres) == 1 else "paper"
 
 
 def _next_entry_path(log_dir: pathlib.Path, day: str) -> pathlib.Path:
@@ -359,20 +868,20 @@ def _next_entry_path(log_dir: pathlib.Path, day: str) -> pathlib.Path:
     return log_dir / f"{day}-{number:02d}.md"
 
 
-def write_entry(paper: str, entry: Entry) -> pathlib.Path:
+def write_entry(doc: str, entry: Entry) -> pathlib.Path:
     """Stores an entry under the next free number of its day.
 
     Args:
-        paper: The paper id.
+        doc: The document id.
         entry: The entry; ``meta["date"]`` is an ISO timestamp.
 
     Returns:
         The path written.
     """
-    log_dir = paper_dir(paper) / "log"
+    log_dir = document_dir(doc) / "log"
     path = _next_entry_path(log_dir, entry.meta["date"][:10])
     entry.meta["id"] = path.stem
-    entry.meta["paper"] = paper
+    entry.meta["document"] = doc
     with path.open("x", encoding="utf-8") as f:
         f.write(entry.render())
     entry.path = path
@@ -393,35 +902,67 @@ def _now() -> str:
     return datetime.datetime.now().isoformat(timespec="minutes")
 
 
+def _resolve_genre(
+    args: argparse.Namespace, path: pathlib.Path | None
+) -> tuple[str, str, str]:
+    """Returns (document, relative file, genre) for a log or session call.
+
+    With a file, the file is registered and its recorded or routed genre is
+    used unless ``--genre`` says otherwise (``--genre`` also records it).
+    Inline (``--doc`` alone), ``--genre`` is required unless the document
+    has a single genre on record.
+    """
+    if path is not None:
+        doc, relative, info = register_document(
+            path, args.doc, args.genre, getattr(args, "register", None) or None
+        )
+        return doc, relative, info["genre"]
+    if not args.doc:
+        raise SystemExit("give --file FILE, or --doc for inline mode")
+    if args.genre:
+        genre_spec(args.genre)
+        return args.doc, "", args.genre
+    entry = load_registry().get(args.doc, {})
+    if entry.get("genre"):
+        return args.doc, "", entry["genre"]
+    files = entry.get("files", {})
+    genres = {info.get("genre") for info in files.values()} - {None}
+    if len(genres) == 1:
+        return args.doc, "", genres.pop()
+    raise SystemExit(
+        f"inline mode: --genre is required (document {args.doc!r} has "
+        f"{sorted(genres) or 'no'} genres on record)"
+    )
+
+
+def _check_choice(genre: str, field: str, value: str) -> None:
+    allowed = genre_spec(genre).get(field, [])
+    if value and value not in allowed:
+        raise SystemExit(
+            f"--{field[:-1]} {value!r} is not a {genre} {field[:-1]}; "
+            f"choose from: {', '.join(allowed)}"
+        )
+
+
 def command_log(args: argparse.Namespace) -> int:
     """Implements ``cowriter.py log``: one entry per delivered rewrite."""
-    tex = pathlib.Path(args.file) if args.file else None
-    if tex is None and not args.paper:
-        raise SystemExit("log: give --file TEX, or --paper for inline mode")
-    paper = register_paper(tex, args.paper) if tex else args.paper
-    root = pathlib.Path(
-        _read_json(store_home() / "papers.json", {})
-        .get(paper, {})
-        .get("root", ".")
-    )
-    relative = ""
-    if tex:
-        resolved = tex.expanduser().resolve()
-        relative = (
-            str(resolved.relative_to(root))
-            if resolved.is_relative_to(root)
-            else str(resolved)
-        )
+    path = pathlib.Path(args.file) if args.file else None
+    doc, relative, genre = _resolve_genre(args, path)
+    _check_choice(genre, "slots", args.slot)
+    register = args.register or genre_spec(genre).get("default_register", "")
+    _check_choice(genre, "registers", register)
     output = _read_text_arg(args.output)
     if not output.strip():
         raise SystemExit("log: --output is empty; log the delivered text")
     meta = {
         "date": args.date or _now(),
         "agent": args.agent,
-        "profile_version": profile_version(),
+        "profile_version": profile_version(genre),
+        "core_version": layer_version(None),
         "file": relative,
+        "genre": genre,
         "slot": args.slot,
-        "register": args.register,
+        "register": register,
         "cold_read": args.cold_read,
         "session": args.session_id or "",
     }
@@ -431,18 +972,22 @@ def command_log(args: argparse.Namespace) -> int:
         "Note": _read_text_arg(args.note) if args.note else "",
         "Unsure": _read_text_arg(args.unsure) if args.unsure else "",
     }
-    path = write_entry(paper, Entry(meta, sections))
-    if relative and tex:
+    written = write_entry(doc, Entry(meta, sections))
+    if relative:
         # The file as it stands now, before the author edits the delivery;
         # harvest otherwise sees only committed states and its own runs.
-        snapshot(paper, root, relative)
-    print(path)
+        root = pathlib.Path(load_registry()[doc]["root"])
+        snapshot(doc, root, relative)
+    print(written)
     return 0
 
 
 def command_session(args: argparse.Namespace) -> int:
     """Implements ``cowriter.py session``: the note that closes a session."""
-    paper = register_paper(pathlib.Path(args.file), args.paper)
+    path = pathlib.Path(args.file) if args.file else None
+    doc, relative, genre = _resolve_genre(args, path)
+    if args.register:
+        _check_choice(genre, "registers", args.register)
     note = "\n".join(
         (
             f"Asked: {_read_text_arg(args.asked).strip()}",
@@ -450,19 +995,18 @@ def command_session(args: argparse.Namespace) -> int:
             f"Said was wrong: {_read_text_arg(args.wrong).strip()}",
         )
     )
-    tex = pathlib.Path(args.file).expanduser().resolve()
-    root = git_root(tex) or tex.parent
     meta = {
         "date": args.date or _now(),
         "agent": args.agent,
-        "profile_version": profile_version(),
-        "file": str(tex.relative_to(root)),
+        "profile_version": profile_version(genre),
+        "core_version": layer_version(None),
+        "file": relative,
+        "genre": genre,
         "slot": "session",
         "register": args.register,
         "session": args.session_id or "",
     }
-    path = write_entry(paper, Entry(meta, {"Note": note}))
-    print(path)
+    print(write_entry(doc, Entry(meta, {"Note": note})))
     return 0
 
 
@@ -485,15 +1029,15 @@ def command_migrate(args: argparse.Namespace) -> int:
                 continue
             file_field = entry.meta.get("file", "main.tex")
             tex = (base.parent / file_field).resolve()
-            paper = register_paper(tex, args.paper)
-            root = git_root(tex) or tex.parent
-            entry.meta["file"] = str(tex.relative_to(root))
+            doc, relative, info = register_document(tex, args.doc)
+            entry.meta["file"] = relative
+            entry.meta["genre"] = info["genre"]
             entry.meta["legacy"] = str(path)
             if entry.meta.get("slot") == "session":
                 # The old Input and Output, if any, stay beside the new Note.
                 entry.sections.update(_legacy_session_note(entry.sections))
             entry.meta.pop("id", None)
-            new_path = write_entry(paper, entry)
+            new_path = write_entry(doc, entry)
             if parse_entry(new_path) is None:
                 raise SystemExit(f"migrate: could not read back {new_path}")
             moved.append(path)
@@ -603,22 +1147,192 @@ def _complete_paragraphs(text: str) -> str:
     return text[first.end() : last.start()]
 
 
-def text_units(text: str, partial: bool = False) -> list[str]:
-    """Splits LaTeX into the units an author edits: paragraphs and captions.
+def file_format(relative: str) -> str:
+    """Returns the format a file's prose is read in, from its suffix.
 
-    Comments are dropped; every caption, inside a float or not, is its own
-    unit with the float's markup stripped; headings and environment
-    boundaries end a paragraph; whitespace is collapsed, so two versions of
-    a paragraph compare equal when only line breaks differ.
+    ``tex``; ``ipynb`` (Jupyter); ``py`` (py:percent, whose markdown cells
+    are the prose); ``rst``; or ``md`` (Markdown, MyST, Quarto, MDX, text).
+    """
+    suffix = pathlib.PurePath(relative).suffix.lower()
+    return {".tex": "tex", ".ipynb": "ipynb", ".py": "py", ".rst": "rst"}.get(
+        suffix, "md" if suffix else "tex"
+    )
+
+
+def _notebook_cells(text: str, cell_type: str) -> list[str]:
+    """Returns the sources of a notebook's cells of one type, or []."""
+    try:
+        notebook = json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return []
+    cells = notebook.get("cells", []) if isinstance(notebook, dict) else []
+    sources = []
+    for cell in cells:
+        if isinstance(cell, dict) and cell.get("cell_type") == cell_type:
+            source = cell.get("source", "")
+            sources.append(
+                "".join(source) if isinstance(source, list) else source
+            )
+    return sources
+
+
+_FENCE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*(\{[\w-]+\})?\s*([\w+-]*)")
+# MyST/Quarto directives whose body is prose, not code.
+_PROSE_DIRECTIVES = {
+    "{note}",
+    "{tip}",
+    "{warning}",
+    "{important}",
+    "{caution}",
+    "{hint}",
+    "{admonition}",
+    "{seealso}",
+    "{attention}",
+    "{danger}",
+    "{error}",
+    "{margin}",
+    "{sidebar}",
+    "{topic}",
+    "{figure}",
+    "{dropdown}",
+}
+
+
+def _markdown_prose(text: str) -> str:
+    """Returns Markdown with everything that is not prose blanked out.
+
+    Front matter, fenced code (including MyST ``code-cell`` and math
+    blocks), HTML comments, tables, headings, rST directives and their
+    indented bodies, and underline rules are replaced by blank lines, so
+    they end a paragraph and never join one. Admonition-type directives
+    keep their body, which is prose.
+    """
+    text = re.sub(r"\A---\n.*?\n---\n", "\n", text, flags=re.S)
+    text = re.sub(r"<!--.*?-->", "\n", text, flags=re.S)
+    out: list[str] = []
+    fence: str | None = None
+    keep_fence = False
+    in_directive = False
+    for line in text.splitlines():
+        match = _FENCE.match(line)
+        if fence is None and match:
+            fence, keep_fence = (
+                match.group(2),
+                match.group(3) in _PROSE_DIRECTIVES,
+            )
+            out.append("")
+            continue
+        if fence is not None:
+            if (
+                line.strip().startswith(fence)
+                and not line.strip()[len(fence) :].strip()
+            ):
+                fence = None
+                out.append("")
+            elif keep_fence and not re.match(r"^:\w[\w-]*:", line.strip()):
+                out.append(line)
+            else:
+                out.append("")
+            continue
+        if in_directive:
+            if line.strip() and not line[:1].isspace():
+                in_directive = False
+            else:
+                out.append("")
+                continue
+        stripped = line.strip()
+        if re.match(r"^\.\. [\w-]+::", stripped):  # rST directive.
+            in_directive = True
+            out.append("")
+            continue
+        if stripped.endswith("::") and not stripped.startswith(":"):
+            in_directive = True  # rST literal block follows.
+            out.append(line.rstrip()[:-1])
+            continue
+        if (
+            stripped.startswith(("#", "|", "$$", "<", ":::"))
+            or re.match(r"^:[\w-]+:(\s|$)", stripped)  # Directive options.
+            or re.fullmatch(r"[=\-~^*+#`:.'\"]{3,}", stripped)
+            or line.startswith("    ")
+        ):
+            out.append("")
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def _percent_prose(text: str) -> str:
+    """Returns the markdown cells of a py:percent script, as Markdown.
+
+    Code cells are dropped. A fragment with no cell marker is prose only if
+    it is all comment lines (the inside of a markdown cell).
+    """
+    if not re.search(r"^# %%", text, re.M):
+        lines = [line for line in text.splitlines() if line.strip()]
+        if lines and all(line.lstrip().startswith("#") for line in lines):
+            return re.sub(r"^\s*# ?", "", text, flags=re.M)
+        return ""
+    prose, markdown = [], False
+    for line in text.splitlines():
+        if line.startswith("# %%"):
+            markdown = bool(re.match(r"# %%.*\[(markdown|md)\]", line))
+            prose.append("")
+            continue
+        if markdown:
+            prose.append(
+                re.sub(r"^# ?", "", line) if line.startswith("#") else ""
+            )
+    return "\n".join(prose)
+
+
+def prose_of(text: str, fmt: str) -> str:
+    """Returns the prose of a file or fragment in Markdown-like form."""
+    if fmt == "ipynb":
+        cells = _notebook_cells(text, "markdown")
+        if cells or text.lstrip().startswith("{"):
+            text = "\n\n".join(cells)
+        return _markdown_prose(text)
+    if fmt == "py":
+        return _markdown_prose(_percent_prose(text))
+    return _markdown_prose(text)
+
+
+def is_whole_file(event: Event, fmt: str) -> bool:
+    """Whether an observation or delivery holds a whole file of ``fmt``."""
+    if event.partial or event.flag == "chat":
+        return False
+    if fmt == "tex":
+        return "\\begin{document}" in event.text
+    if fmt == "ipynb":
+        return '"cells"' in event.text
+    return not event.source.startswith("log:") and len(event.text.split()) > 200
+
+
+def text_units(text: str, partial: bool = False, fmt: str = "tex") -> list[str]:
+    """Splits a document into the units an author edits.
+
+    LaTeX: comments are dropped; every caption, inside a float or not, is
+    its own unit with the float's markup stripped; headings and environment
+    boundaries end a paragraph. Other formats: the prose (``prose_of``) is
+    split at blank lines; code never becomes a unit. Whitespace is
+    collapsed, so two versions of a paragraph compare equal when only line
+    breaks differ.
 
     Args:
-        text: LaTeX source, a whole file or a fragment.
+        text: The source, a whole file or a fragment.
         partial: The text is a fragment that may begin or end inside a
             paragraph; only the paragraphs it holds whole are returned.
+        fmt: The format, from ``file_format``.
 
     Returns:
         The prose units, in order.
     """
+    if fmt != "tex":
+        body_text = prose_of(text, fmt)
+        if partial and fmt != "ipynb":
+            body_text = _complete_paragraphs(body_text)
+        cleaned = (" ".join(u.split()) for u in re.split(r"\n\s*\n", body_text))
+        return [unit for unit in cleaned if _is_prose(unit)]
     text = _strip_comments(text)
     units: list[str] = []
     pieces, cursor = [], 0
@@ -682,7 +1396,7 @@ def word_diff(before: str, after: str) -> str:
 
 @dataclasses.dataclass
 class Event:
-    """One timestamped piece of text about a paper.
+    """One timestamped piece of text about a document.
 
     Attributes:
         time: ISO timestamp, local time, to the second.
@@ -701,6 +1415,9 @@ class Event:
         flag: ``chat`` for text an agent wrote in the conversation rather
             than the file; ``ai-touched`` for a commit that carries an
             agent's fingerprints although no transcript here produced it.
+        file: The file the text belongs to, relative to the document root
+            (or as the agent named it), or empty when not tied to one file
+            (chat replies, the author's turns, inline log entries).
     """
 
     time: str
@@ -713,6 +1430,7 @@ class Event:
     before: str = ""
     partial: bool = False
     flag: str = ""
+    file: str = ""
 
 
 def _iso(seconds: float) -> str:
@@ -728,14 +1446,15 @@ def _utc_to_local(stamp: str) -> str:
     )
 
 
-def events_from_logs(paper: str) -> Iterator[Event]:
+def events_from_logs(doc: str) -> Iterator[Event]:
     """Yields each logged Output as a delivery and each Input as a paste."""
-    for path in sorted((paper_dir(paper) / "log").glob("*.md")):
+    for path in sorted((document_dir(doc) / "log").glob("*.md")):
         entry = parse_entry(path)
         if entry is None or entry.meta.get("slot") == "session":
             continue
         stamp = entry.meta.get("date", path.stem[:10])
         source = f"log:{path.stem}"
+        relative = entry.meta.get("file", "")
         output = entry.sections.get("Output", "")
         if output:
             yield Event(
@@ -746,13 +1465,23 @@ def events_from_logs(paper: str) -> Iterator[Event]:
                 entry.meta.get("agent", ""),
                 entry.meta.get("profile_version", ""),
                 entry.meta.get("slot", ""),
+                file=relative,
             )
         if entry.sections.get("Input"):
-            yield Event(stamp, "paste", entry.sections["Input"], source)
+            yield Event(
+                stamp, "paste", entry.sections["Input"], source, file=relative
+            )
 
 
 def events_from_git(root: pathlib.Path, relative: str) -> Iterator[Event]:
-    """Yields every committed version of a file as an observation."""
+    """Yields every committed version of a file, and what agents committed.
+
+    Each version is an observation. A commit an agent made (an AI
+    co-author trailer, or a subject such as "initial draft from gemini")
+    also yields a delivery of the paragraphs it added or changed, so a
+    document drafted by an agent elsewhere (Overleaf, another machine)
+    still pairs what the agent wrote with what the author later kept.
+    """
     listing = subprocess.run(
         [
             "git",
@@ -767,7 +1496,9 @@ def events_from_git(root: pathlib.Path, relative: str) -> Iterator[Event]:
         text=True,
         check=False,
     ).stdout
-    for line in listing.splitlines():
+    fmt = file_format(relative)
+    previous: set[str] = set()
+    for line in reversed(listing.splitlines()):
         sha, seconds, subject = line.split("\t", 2)
         shown = subprocess.run(
             ["git", "-C", str(root), "show", f"{sha}:{relative}"],
@@ -775,18 +1506,60 @@ def events_from_git(root: pathlib.Path, relative: str) -> Iterator[Event]:
             text=True,
             check=False,
         )
-        if shown.returncode == 0:
+        if shown.returncode != 0:
+            continue
+        stamp, source = _iso(int(seconds)), f"git:{sha[:7]} {subject}"
+        yield Event(
+            stamp,
+            "observe",
+            shown.stdout,
+            source,
+            flag=(
+                "ai-touched" if _agent_fingerprints(root, sha, relative) else ""
+            ),
+            file=relative,
+        )
+        units = text_units(shown.stdout, False, fmt)
+        added = [unit for unit in units if unit not in previous]
+        previous = set(units)
+        if added and _agent_commit(root, sha):
+            # A second before the commit: the commit's own version is what
+            # the agent left, not what the author accepted of an earlier one.
             yield Event(
-                _iso(int(seconds)),
-                "observe",
-                shown.stdout,
-                f"git:{sha[:7]} {subject}",
-                flag=(
-                    "ai-touched"
-                    if _agent_fingerprints(root, sha, relative)
-                    else ""
-                ),
+                _iso(int(seconds) - 1),
+                "deliver",
+                _as_format(added, fmt),
+                source,
+                "git-commit",
+                file=relative,
             )
+
+
+_AGENT_SUBJECT = re.compile(
+    r"\b(?:from|by|with|via)\s+(?:gemini|claude|codex|chatgpt|gpt[-\w.]*|"
+    r"copilot|antigravity|an?\s+(?:ai|agent|llm))\b",
+    re.I,
+)
+
+
+def _agent_commit(root: pathlib.Path, sha: str) -> bool:
+    """Whether an agent made the commit: an AI trailer, or says so."""
+    message = subprocess.run(
+        ["git", "-C", str(root), "show", "-s", "--format=%B", sha],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    subject = message.split("\n", 1)[0]
+    return bool(_AI_TRAILERS.search(message) or _AGENT_SUBJECT.search(subject))
+
+
+def _as_format(units: Sequence[str], fmt: str) -> str:
+    """Joins prose units so ``text_units`` in ``fmt`` reads them back."""
+    if fmt == "py":
+        cells = ("# " + unit for unit in units)
+        return "# %% [markdown]\n" + "\n#\n".join(cells) + "\n"
+    return "\n\n".join(units)
 
 
 # Lines an agent adds and an author does not: cite-check's provenance
@@ -838,32 +1611,81 @@ def _agent_fingerprints(
     return bool(_FINGERPRINTS.search(patch))
 
 
-def events_from_snapshots(paper: str) -> Iterator[Event]:
+def events_from_snapshots(doc: str) -> Iterator[Event]:
     """Yields the working-tree snapshots taken by earlier harvests."""
-    for path in sorted((paper_dir(paper) / "snapshots").glob("*.tex")):
-        stamp = path.name.split("__", 1)[0]
+    for path in sorted((document_dir(doc) / "snapshots").glob("*__*")):
+        stamp, safe = path.name.split("__", 1)
         yield Event(
             stamp.replace("_", ":"),
             "observe",
             path.read_text(encoding="utf-8", errors="replace"),
             f"snapshot:{path.name}",
+            file=safe.replace("%", "/"),
         )
 
 
-def snapshot(paper: str, root: pathlib.Path, relative: str) -> Event | None:
+def snapshot(doc: str, root: pathlib.Path, relative: str) -> Event | None:
     """Stores the working-tree file if it changed since the last snapshot."""
     tex = root / relative
     if not tex.exists():
         return None
     text = tex.read_text(encoding="utf-8", errors="replace")
     safe = relative.replace("/", "%")
-    existing = sorted((paper_dir(paper) / "snapshots").glob(f"*__{safe}"))
+    existing = sorted((document_dir(doc) / "snapshots").glob(f"*__{safe}"))
     if existing and existing[-1].read_text(encoding="utf-8") == text:
         return None
     stamp = _iso(tex.stat().st_mtime)
-    path = paper_dir(paper) / "snapshots" / f"{stamp.replace(':', '_')}__{safe}"
+    path = (
+        document_dir(doc) / "snapshots" / f"{stamp.replace(':', '_')}__{safe}"
+    )
     path.write_text(text, encoding="utf-8")
-    return Event(stamp, "observe", text, f"snapshot:{path.name}")
+    return Event(stamp, "observe", text, f"snapshot:{path.name}", file=relative)
+
+
+# Which files are documents ---------------------------------------------------
+
+# The files each document root registers (relative paths), so a scanner reads
+# a non-.tex file only when the author registered it and never mistakes a
+# repository's code for prose. Set by harvest before it scans transcripts.
+_REGISTERED: dict[str, frozenset[str]] = {}
+# Bumped when what a scanner extracts changes, so cached scans are redone.
+_SCAN_VERSION = 4
+
+
+def _scan_key(agent: str, path: pathlib.Path, needle: str) -> str:
+    files = hashlib.sha1(
+        "\x00".join(sorted(_REGISTERED.get(needle, ()))).encode()
+    ).hexdigest()[:8]
+    return f"{agent}:v{_SCAN_VERSION}:{files}:{path}:{needle}"
+
+
+def _doc_target(target: str, needle: str) -> str | None:
+    """Returns ``target`` relative to ``needle`` if it is a document file."""
+    if not target or not target.startswith(needle):
+        return None
+    relative = target[len(needle) :].lstrip("/")
+    if relative.endswith(".tex") or relative in _REGISTERED.get(needle, ()):
+        return relative
+    return None
+
+
+def _doc_mentions(command: str, needle: str) -> list[str]:
+    """Returns the document files a shell command names, as it names them."""
+    registered = _REGISTERED.get(needle, frozenset())
+    found = []
+    for token in _DOC_PATH.findall(command):
+        token = token.strip("'\"")
+        relative = (
+            token[len(needle) :].lstrip("/")
+            if token.startswith(needle)
+            else token
+        )
+        if relative.endswith(".tex") or any(
+            r == relative or r.endswith("/" + relative.lstrip("./"))
+            for r in registered
+        ):
+            found.append(relative)
+    return found
 
 
 # Claude Code ----------------------------------------------------------------
@@ -894,7 +1716,8 @@ def _is_author_turn(text: str) -> bool:
 
 
 _HEREDOC = re.compile(
-    r"cat\s*>+\s*(\S+\.tex)\s*<<-?\s*'?(\w+)'?\n(.*?)\n\2", re.S
+    r"cat\s*>+\s*(\S+\." + _DOC_EXT + r")\s*<<-?\s*'?(\w+)'?\n(.*?)\n\2",
+    re.S,
 )
 _PYTHON_HEREDOC = re.compile(
     r"python3?\s+-\s*<<-?\s*'?(\w+)'?\n(.*?)\n\1", re.S
@@ -960,8 +1783,67 @@ def _python_edits(source: str) -> Iterator[tuple[str, str]]:
             yield "", value
 
 
+# A shell command that changes a file: a script that opens it for writing,
+# an in-place editor, a redirect, a copy or move onto it, a patch.
+_SHELL_WRITES = re.compile(
+    r"open\([^)]*['\"][wa]\+?['\"]|\.write_text\(|\.write\(|\bsed\s+-i"
+    r"|\bperl\s+-\w*i|\btee\b|>\s*\S+\." + _DOC_EXT + r"\b"
+    r"|\b(?:mv|cp|rsync)\s+\S+\s+\S+\." + _DOC_EXT + r"\b"
+    r"|\bgit\s+(?:apply|am|checkout|restore|stash\s+pop)\b|\bpatch\b"
+)
+
+
+def _opaque_writes(
+    command: str, mentions: Sequence[str], stamp: str, source: str, agent: str
+) -> list[Event]:
+    """Marks the files a shell command may have changed out of sight.
+
+    Whatever the command's own text shows (``_bash_tex_edits``), a script
+    can change a document in ways no parser follows: dictionaries of
+    replacements, ``re.sub``, loops. So every document a writing command
+    names gets an ``opaque`` marker, and ``_resolve_opaque`` treats the next
+    version of the file seen as the agent's, never as the author's.
+    """
+    if not mentions or not _SHELL_WRITES.search(command):
+        return []
+    return [
+        Event(stamp, "deliver", "", source, agent, flag="opaque", file=named)
+        for named in dict.fromkeys(mentions)
+    ]
+
+
+def _resolve_opaque(events: Sequence[Event]) -> list[Event]:
+    """Turns the first sight of a file after an opaque write into a delivery.
+
+    After an agent changed a file by a script, the file as next observed
+    (a read, a snapshot, a log entry's input, a commit) holds the agent's
+    changes, possibly with nothing of the author's: it is recorded as
+    delivered by that agent, so only a later version can count as accepted.
+    Partial views after the write are the agent's too; the marker holds
+    until a whole view. The markers themselves are dropped.
+    """
+    out: list[Event] = []
+    pending: Event | None = None
+    for event in sorted(events, key=lambda e: e.time):
+        if event.flag == "opaque":
+            pending = event
+            continue
+        if pending is not None and event.kind == "observe":
+            event = dataclasses.replace(
+                event,
+                kind="deliver",
+                agent=pending.agent,
+                flag="opaque",
+                source=f"{event.source} (after {pending.source})",
+            )
+            if not event.partial:
+                pending = None
+        out.append(event)
+    return out
+
+
 def _bash_tex_edits(command: str) -> Iterator[tuple[str, str]]:
-    """Yields (before, after) for prose a Bash command writes into a .tex."""
+    """Yields (before, after) for prose a Bash command writes into a file."""
     for _, body in _PYTHON_HEREDOC.findall(command):
         yield from _python_edits(body)
     for _, _, body in _HEREDOC.findall(command):
@@ -987,11 +1869,15 @@ def events_from_claude(
         observations (Read results and ``old`` strings), pastes (long author
         turns) and messages (every other author turn).
     """
-    if not CLAUDE_PROJECTS.exists():
-        return
     needle = str(root)
-    for path in sorted(CLAUDE_PROJECTS.glob("*/*.jsonl")):
-        key = f"claude:{path}:{needle}"
+    sessions = [
+        path
+        for projects in _transcript_dirs("claude")
+        if projects.exists()
+        for path in sorted(projects.glob("*/*.jsonl"))
+    ]
+    for path in sessions:
+        key = _scan_key("claude", path, needle)
         stat = path.stat()
         signature = [stat.st_size, int(stat.st_mtime)]
         cached = cache.get(key)
@@ -1043,17 +1929,23 @@ class _ClaudeShell:
 
     Attributes:
         in_repo: The last ``cd`` went into the paper's repository.
-        reads: Tool calls that read the paper and await their result, by
-            tool-use id, to whether the read shows only part of the file.
+        reads: Tool calls that read a document file and await their
+            result, by tool-use id, to (whether the read shows only part of
+            the file, the file).
     """
 
     in_repo: bool = False
-    reads: dict[str, bool] = dataclasses.field(default_factory=dict)
+    reads: dict[str, tuple[bool, str]] = dataclasses.field(default_factory=dict)
 
 
-# A Bash command that prints a .tex: the whole file only for a bare cat.
-_BASH_READ = re.compile(r"\b(cat|sed|head|tail|awk)\b[^|;&]*\.tex\b")
-_BASH_WHOLE = re.compile(r"^\s*(?:cd \S+ && )?cat(?: -n)? \S+\.tex\s*$")
+# A Bash command that prints a document: the whole file only for a bare cat.
+_BASH_READ = re.compile(
+    r"\b(cat|sed|head|tail|awk)\b[^|;&]*\." + _DOC_EXT + r"\b"
+)
+_BASH_WHOLE = re.compile(
+    r"^\s*(?:cd \S+ && )?cat(?: -n)? \S+\." + _DOC_EXT + r"\s*$"
+)
+_WRITES_FILE = re.compile(r"<<|>\s*\S+\." + _DOC_EXT)
 
 
 def _claude_record(
@@ -1097,21 +1989,23 @@ def _claude_record(
                 needle
             )
             yield from _claude_tool_use(block, needle, stamp, source, in_repo)
+            mentions = _doc_mentions(command, needle) if command else []
             if (
                 block.get("name") == "Bash"
                 and (in_repo or needle in command)
+                and mentions
                 and _BASH_READ.search(command)
-                and not re.search(r"<<|>\s*\S+\.tex", command)
+                and not _WRITES_FILE.search(command)
             ):
-                pending_reads[block["id"]] = not _BASH_WHOLE.match(command)
-            target = arguments.get("file_path", "")
-            if (
-                block.get("name") == "Read"
-                and target.startswith(needle)
-                and target.endswith(".tex")
-            ):
-                pending_reads[block["id"]] = bool(
-                    arguments.get("offset") or arguments.get("limit")
+                pending_reads[block["id"]] = (
+                    not _BASH_WHOLE.match(command),
+                    mentions[0] if len(mentions) == 1 else "",
+                )
+            relative = _doc_target(arguments.get("file_path", ""), needle)
+            if block.get("name") == "Read" and relative:
+                pending_reads[block["id"]] = (
+                    bool(arguments.get("offset") or arguments.get("limit")),
+                    relative,
                 )
         return
     if record.get("type") != "user":
@@ -1122,12 +2016,14 @@ def _claude_record(
                 block.get("type") == "tool_result"
                 and block.get("tool_use_id") in pending_reads
             ):
+                partial, relative = pending_reads.pop(block["tool_use_id"])
                 yield Event(
                     stamp,
                     "observe",
                     _clean_view(_claude_text(block.get("content"))),
                     source,
-                    partial=pending_reads.pop(block["tool_use_id"]),
+                    partial=partial,
+                    file=relative,
                 )
     text = _claude_text(content)
     if _is_author_turn(text):
@@ -1143,10 +2039,23 @@ def _claude_tool_use(
     in_repo: bool,
 ) -> Iterator[Event]:
     name, arguments = block.get("name"), block.get("input", {})
-    target = arguments.get("file_path", "")
-    if name in ("Edit", "Write", "MultiEdit") and target.endswith(".tex"):
-        if not target.startswith(needle):
-            return
+    relative = _doc_target(
+        arguments.get("file_path") or arguments.get("notebook_path", ""), needle
+    )
+    if name == "NotebookEdit" and relative:
+        new = arguments.get("new_source") or ""
+        if new and arguments.get("cell_type", "markdown") == "markdown":
+            yield Event(
+                stamp,
+                "deliver",
+                new,
+                source,
+                "claude-code",
+                partial=True,
+                file=relative,
+            )
+        return
+    if name in ("Edit", "Write", "MultiEdit") and relative:
         edits = arguments.get("edits") or [arguments]
         for edit in edits:
             new = edit.get("new_string") or edit.get("content") or ""
@@ -1158,10 +2067,12 @@ def _claude_tool_use(
                     source,
                     "claude-code",
                     before=edit.get("old_string", ""),
+                    file=relative,
                 )
     if name == "Bash":
         command = arguments.get("command", "")
-        if re.search(r"\.tex\b", command) and (in_repo or needle in command):
+        mentions = _doc_mentions(command, needle)
+        if mentions and (in_repo or needle in command):
             for before, after in _bash_tex_edits(command):
                 yield Event(
                     stamp,
@@ -1170,7 +2081,11 @@ def _claude_tool_use(
                     source,
                     "claude-code",
                     before=before,
+                    file=mentions[0] if len(mentions) == 1 else "",
                 )
+            yield from _opaque_writes(
+                command, mentions, stamp, source, "claude-code"
+            )
 
 
 # Antigravity ----------------------------------------------------------------
@@ -1271,7 +2186,7 @@ def _step_time(data: bytes) -> str:
     return ""
 
 
-_AG_SCAN_VERSION = 2
+_AG_SCAN_VERSION = 3
 _AG_EDIT_TOOLS = (
     "replace_file_content",
     "multi_replace_file_content",
@@ -1301,11 +2216,15 @@ def events_from_antigravity(
         to a .tex under ``root``), observations (Target/TargetContent and
         view_file results), pastes and messages (author turns).
     """
-    if not ANTIGRAVITY_CONVERSATIONS.exists():
-        return
     needle = str(root)
-    for path in sorted(ANTIGRAVITY_CONVERSATIONS.glob("*.db")):
-        key = f"antigravity:v{_AG_SCAN_VERSION}:{path}:{needle}"
+    databases = [
+        path
+        for conversations in _transcript_dirs("antigravity")
+        if conversations.exists()
+        for path in sorted(conversations.glob("*.db"))
+    ]
+    for path in databases:
+        key = _scan_key(f"antigravity{_AG_SCAN_VERSION}", path, needle)
         stat = path.stat()
         signature = [stat.st_size, int(stat.st_mtime)]
         cached = cache.get(key)
@@ -1359,15 +2278,59 @@ def _scan_antigravity(path: pathlib.Path, needle: str) -> Iterator[Event]:
                 found = list(_antigravity_edit(text, needle, stamp, source))
                 touched = touched or bool(found)
                 events.extend(found)
+            elif key.endswith("20.7.3") and tool_name == "run_command":
+                found = _antigravity_command(text, needle, stamp, source)
+                touched = touched or bool(found)
+                events.extend(found)
             elif key == "140.2.1" and text.startswith("File Path: `file://"):
                 viewed = text.split("`", 2)[1].removeprefix("file://")
-                if viewed.startswith(needle) and viewed.endswith(".tex"):
-                    events.append(_antigravity_view(text, stamp, source))
+                relative = _doc_target(viewed, needle)
+                if relative:
+                    events.append(
+                        _antigravity_view(text, stamp, source, relative)
+                    )
     if touched:
         yield from events
 
 
-def _antigravity_view(text: str, stamp: str, source: str) -> Event:
+def _antigravity_command(
+    arguments: str, needle: str, stamp: str, source: str
+) -> list[Event]:
+    """Returns the edits a ``run_command`` call makes to a document."""
+    try:
+        call = json.loads(arguments)
+    except json.JSONDecodeError:
+        return []
+    command = call.get("CommandLine") or ""
+    cwd = call.get("Cwd") or ""
+    if not command or not (cwd.startswith(needle) or needle in command):
+        return []
+    mentions = _doc_mentions(command, needle)
+    named = mentions[0] if len(mentions) == 1 else ""
+    events = (
+        [
+            Event(
+                stamp,
+                "deliver",
+                after,
+                source,
+                "antigravity",
+                before=before,
+                file=named,
+            )
+            for before, after in _bash_tex_edits(command)
+        ]
+        if mentions
+        else []
+    )
+    return events + _opaque_writes(
+        command, mentions, stamp, source, "antigravity"
+    )
+
+
+def _antigravity_view(
+    text: str, stamp: str, source: str, relative: str = ""
+) -> Event:
     """Returns a ``view_file`` result as an observation, partial or whole."""
     total = re.search(r"^Total Lines: (\d+)", text, re.M)
     shown = re.search(r"^Showing lines (\d+) to (\d+)", text, re.M)
@@ -1378,7 +2341,14 @@ def _antigravity_view(text: str, stamp: str, source: str) -> Event:
         and shown.group(2) == total.group(1)
     )
     body = text.split("\n", 5)[-1]
-    return Event(stamp, "observe", _clean_view(body), source, partial=not whole)
+    return Event(
+        stamp,
+        "observe",
+        _clean_view(body),
+        source,
+        partial=not whole,
+        file=relative,
+    )
 
 
 def _antigravity_edit(
@@ -1389,7 +2359,8 @@ def _antigravity_edit(
     except json.JSONDecodeError:
         return
     target = call.get("TargetFile") or call.get("Path") or ""
-    if not (target.startswith(needle) and target.endswith(".tex")):
+    relative = _doc_target(target, needle)
+    if not relative:
         return
     chunks = call.get("ReplacementChunks") or [call]
     for chunk in chunks:
@@ -1408,6 +2379,7 @@ def _antigravity_edit(
                 source,
                 "antigravity",
                 before=before,
+                file=relative,
             )
 
 
@@ -1442,15 +2414,21 @@ def events_from_codex(
         turns) and messages (every other author turn).
     """
     paths = [
-        *sorted(CODEX_HOME.glob("sessions/*/*/*/rollout-*.jsonl")),
-        *sorted(CODEX_HOME.glob("archived_sessions/**/rollout-*.jsonl")),
+        path
+        for home in _transcript_dirs("codex")
+        for path in (
+            *sorted(home.glob("sessions/*/*/*/rollout-*.jsonl")),
+            *sorted(home.glob("archived_sessions/**/rollout-*.jsonl")),
+        )
     ]
     needle = str(root)
-    imported = _codex_imported()
+    imported: set[str] = set()
+    for home in _transcript_dirs("codex"):
+        imported |= _codex_imported(home)
     for path in paths:
         if path.stem[-36:] in imported:
             continue
-        key = f"codex:{path}:{needle}"
+        key = _scan_key("codex", path, needle)
         stat = path.stat()
         signature = [stat.st_size, int(stat.st_mtime)]
         cached = cache.get(key)
@@ -1465,12 +2443,10 @@ def events_from_codex(
         yield from events
 
 
-def _codex_imported() -> set[str]:
+def _codex_imported(home: pathlib.Path) -> set[str]:
     """Returns the ids of the sessions Codex imported from other agents."""
     try:
-        imports = _read_json(
-            CODEX_HOME / "external_agent_session_imports.json", {}
-        )
+        imports = _read_json(home / "external_agent_session_imports.json", {})
     except (OSError, json.JSONDecodeError):
         return set()
     records = imports.get("records") if isinstance(imports, dict) else None
@@ -1517,13 +2493,13 @@ class _CodexShell:
 
     Attributes:
         cwd: The working directory of the current turn.
-        reads: Tool calls whose result shows the paper, by call id: for each
-            command the call runs, in order, whether it prints only part of
-            the file, or None if it does not print the file.
+        reads: Tool calls whose result shows a document, by call id: for
+            each command the call runs, in order, (whether it prints only
+            part of the file, the file), or None if it prints no document.
     """
 
     cwd: str = ""
-    reads: dict[str, list[bool | None]] = dataclasses.field(
+    reads: dict[str, list[tuple[bool, str] | None]] = dataclasses.field(
         default_factory=dict
     )
 
@@ -1532,9 +2508,11 @@ class _CodexShell:
 _PATCH = re.compile(r"^\*\*\* Begin Patch$.*?^\*\*\* End Patch$", re.S | re.M)
 _PATCH_FILE = re.compile(r"^\*\*\* (Add|Update|Delete) File: (.+)$")
 # A command that prints a .tex: the whole file only for a bare cat or nl.
-_CODEX_READ = re.compile(r"\b(cat|sed|head|tail|awk|nl)\b[^|;&]*\.tex\b")
+_CODEX_READ = re.compile(
+    r"\b(cat|sed|head|tail|awk|nl)\b[^|;&]*\." + _DOC_EXT + r"\b"
+)
 _CODEX_WHOLE = re.compile(
-    r"^\s*(?:cd \S+ && )?(?:cat(?: -n)?|nl(?: -ba)?) \S+\.tex\s*$"
+    r"^\s*(?:cd \S+ && )?(?:cat(?: -n)?|nl(?: -ba)?) \S+\." + _DOC_EXT + r"\s*$"
 )
 # What Codex prints before a command's output, and before a truncated one.
 _CODEX_HEADER = re.compile(r"\A(?:[^\n]*\n){0,6}?Output:\n")
@@ -1584,14 +2562,15 @@ def _codex_record(
         outputs = _codex_outputs(payload.get("output"))
         if len(flags) != len(outputs):
             return
-        for partial, (text, truncated) in zip(flags, outputs, strict=True):
-            if partial is not None:
+        for read, (text, truncated) in zip(flags, outputs, strict=True):
+            if read is not None:
                 yield Event(
                     stamp,
                     "observe",
                     text,
                     source,
-                    partial=partial or truncated,
+                    partial=read[0] or truncated,
+                    file=read[1],
                 )
 
 
@@ -1682,7 +2661,7 @@ def _codex_command(arguments: dict[str, Any]) -> str:
 
 def _codex_exec(
     command: str, workdir: str, needle: str, stamp: str, source: str
-) -> tuple[list[Event], bool | None]:
+) -> tuple[list[Event], tuple[bool, str] | None]:
     """Returns the edits a shell command makes, and whether it reads.
 
     Args:
@@ -1693,9 +2672,9 @@ def _codex_exec(
         source: The source label for the events.
 
     Returns:
-        Deliveries for the patches and prose the command writes into a .tex
-        under ``needle``; and None if the command does not print the paper,
-        else whether it prints only part of it.
+        Deliveries for the patches and prose the command writes into a
+        document under ``needle``; and None if the command prints no
+        document, else (whether it prints only part of it, the file).
     """
     directories = [
         d for d in re.findall(r"\bcd\s+(\S+)", command) if d.startswith("/")
@@ -1706,26 +2685,48 @@ def _codex_exec(
         events.extend(_codex_patch(patch, directory, needle, stamp, source))
     if not (directory.startswith(needle) or needle in command):
         return events, None
-    if re.search(r"\.tex\b", command):
+    mentions = _doc_mentions(command, needle)
+    named = mentions[0] if len(mentions) == 1 else ""
+    if mentions:
         events.extend(
-            Event(stamp, "deliver", after, source, "codex", before=before)
+            Event(
+                stamp,
+                "deliver",
+                after,
+                source,
+                "codex",
+                before=before,
+                file=named,
+            )
             for before, after in _bash_tex_edits(command)
         )
-    if not _CODEX_READ.search(command) or re.search(
-        r"<<|>\s*\S+\.tex", command
+        events.extend(_opaque_writes(command, mentions, stamp, source, "codex"))
+    if (
+        not mentions
+        or not _CODEX_READ.search(command)
+        or _WRITES_FILE.search(command)
     ):
         return events, None
-    return events, not _CODEX_WHOLE.match(command)
+    return events, (not _CODEX_WHOLE.match(command), named)
 
 
 def _codex_patch(
     patch: str, cwd: str, needle: str, stamp: str, source: str
 ) -> Iterator[Event]:
-    """Yields each hunk of a patch to a .tex under ``needle`` as a delivery."""
+    """Yields each hunk of a patch to a document under ``needle``."""
     for path, before, after in _patch_hunks(patch):
         target = os.path.normpath(os.path.join(cwd, path))
-        if after and target.startswith(needle) and target.endswith(".tex"):
-            yield Event(stamp, "deliver", after, source, "codex", before=before)
+        relative = _doc_target(target, needle)
+        if after and relative:
+            yield Event(
+                stamp,
+                "deliver",
+                after,
+                source,
+                "codex",
+                before=before,
+                file=relative,
+            )
 
 
 def _patch_hunks(patch: str) -> list[tuple[str, str, str]]:
@@ -1950,8 +2951,31 @@ class _Unit:
     slot: str = ""
 
 
-def _guess_slot(unit: str, context: str) -> str:
-    """Guesses a unit's slot from where it sits in the file it was seen in."""
+def _guess_slot(unit: str, context: str, fmt: str = "tex") -> str:
+    """Guesses a unit's slot from where it sits in the file it was seen in.
+
+    For LaTeX, from the environment and the section heading; for other
+    formats, the nearest heading above it, lowercased (the digest maps it).
+    """
+    if fmt != "tex":
+        source = (
+            "\n\n".join(_notebook_cells(context, "markdown"))
+            if fmt == "ipynb"
+            else _percent_prose(context)
+            if fmt == "py"
+            else context
+        )
+        head = " ".join(unit.split()[:8])
+        heading, seen = "", list[str]()
+        for line in source.splitlines() + [""]:
+            match = re.match(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
+            if match:
+                heading, seen = match.group(1), []
+                continue
+            seen.append(line)
+            if head and head in " ".join(" ".join(seen).split()):
+                return re.sub(r"[`*_]", "", heading).strip().lower()[:60]
+        return ""
     flat = " ".join(_FLOAT_MARKUP.sub(" ", _strip_comments(context)).split())
     position = flat.find(unit[:60])
     if position < 0:
@@ -2058,7 +3082,7 @@ def _normalize_times(events: Iterable[Event]) -> list[Event]:
     return timed
 
 
-def _expand_edits(events: Sequence[Event]) -> list[Event]:
+def _expand_edits(events: Sequence[Event], fmt: str = "tex") -> list[Event]:
     """Replaces each edit by the whole paragraphs it changed.
 
     An edit call carries a fragment: a sentence, part of a caption, a run
@@ -2071,6 +3095,7 @@ def _expand_edits(events: Sequence[Event]) -> list[Event]:
 
     Args:
         events: Events in time order.
+        fmt: The file's format, from ``file_format``.
 
     Returns:
         The events, with edits expanded.
@@ -2084,7 +3109,7 @@ def _expand_edits(events: Sequence[Event]) -> list[Event]:
         if event.kind == "observe":
             states = [*states[-40:], (event.text, event.partial)]
         if event.kind != "deliver" or event.flag == "chat" or not event.before:
-            if event.kind == "deliver" and "\\begin{document}" in event.text:
+            if event.kind == "deliver" and is_whole_file(event, fmt):
                 states = [*states[-40:], (event.text, False)]
             expanded.append(event)
             continue
@@ -2103,12 +3128,12 @@ def _expand_edits(events: Sequence[Event]) -> list[Event]:
             after = text.replace(event.before, event.text, 1)
             observed.text = "\n\n".join(
                 u
-                for u in text_units(text, partial)
+                for u in text_units(text, partial, fmt)
                 if _overlaps(u, event.before)
             )
             delivered.text = "\n\n".join(
                 u
-                for u in text_units(after, partial)
+                for u in text_units(after, partial, fmt)
                 if _overlaps(u, event.text)
             )
             states = [*states[-40:], (after, partial)]
@@ -2117,7 +3142,7 @@ def _expand_edits(events: Sequence[Event]) -> list[Event]:
 
 
 def _delivered_units(
-    events: Iterable[Event], first_seen: dict[str, Event]
+    events: Iterable[Event], first_seen: dict[str, Event], fmt: str = "tex"
 ) -> dict[str, _Unit]:
     """Returns each distinct delivered unit, first delivery wins.
 
@@ -2132,7 +3157,7 @@ def _delivered_units(
     for event in events:
         if event.kind != "deliver":
             continue
-        for text in text_units(event.text, event.partial):
+        for text in text_units(event.text, event.partial, fmt):
             seen = first_seen.get(text)
             if event.flag == "chat" and seen and seen.time < event.time:
                 continue  # The agent quoting the paper, not writing it.
@@ -2170,10 +3195,11 @@ class _Joiner:
         turns: The author's chat turns, in time order.
     """
 
-    def __init__(self, events: Sequence[Event]) -> None:
+    def __init__(self, events: Sequence[Event], fmt: str = "tex") -> None:
         self.match = _Matcher()
+        self.fmt = fmt
         self.observed = [
-            (e, text_units(e.text, e.partial))
+            (e, text_units(e.text, e.partial, fmt))
             for e in events
             if e.kind in ("observe", "paste")
         ]
@@ -2181,7 +3207,7 @@ class _Joiner:
         for event, units in self.observed:
             for unit in units:
                 self.first_seen.setdefault(unit, event)
-        self.deliveries = _delivered_units(events, self.first_seen)
+        self.deliveries = _delivered_units(events, self.first_seen, fmt)
         self.turns = [e for e in events if e.kind in ("message", "paste")]
         self.agent_grams: dict[tuple[str, ...], str] = {}
         for delivery in self.deliveries.values():
@@ -2267,10 +3293,10 @@ class _Joiner:
     def _slot(self, *texts: str) -> str:
         """Guesses the slot from the newest whole file holding any text."""
         for event, _ in reversed(self.observed):
-            if event.partial or "\\begin{document}" not in event.text:
+            if not is_whole_file(event, self.fmt):
                 continue
             for text in texts:
-                slot = _guess_slot(text, event.text)
+                slot = _guess_slot(text, event.text, self.fmt)
                 if slot:
                     return slot
         return ""
@@ -2284,7 +3310,9 @@ class _Joiner:
         first = self.first_seen.get(accepted)
         return "uncertain" if first and first.flag == "ai-touched" else "clear"
 
-    def record(self, paper: str, unit: _Unit) -> dict[str, Any] | None:
+    def record(
+        self, doc: str, unit: _Unit, genre: str = "", relative: str = ""
+    ) -> dict[str, Any] | None:
         """Returns the record for one delivered unit, or None if there is none.
 
         None when the unit was never seen again, when an agent's own text
@@ -2313,11 +3341,13 @@ class _Joiner:
             if unit.time < turn.time <= seen.time
         ][:4]
         digest = hashlib.sha1(
-            "\x00".join((paper, unit.text, accepted)).encode()
+            "\x00".join((doc, unit.text, accepted)).encode()
         ).hexdigest()
         return {
             "id": digest[:12],
-            "paper": paper,
+            "document": doc,
+            "file": relative,
+            "genre": genre,
             "kind": "edited" if edited else "kept",
             "slot": unit.slot or self._slot(accepted, unit.text),
             "agent": unit.agent,
@@ -2337,8 +3367,14 @@ class _Joiner:
         }
 
 
-def build_records(paper: str, events: Sequence[Event]) -> list[dict[str, Any]]:
-    """Joins a paper's events into draft -> delivered -> accepted records.
+def build_records(
+    doc: str,
+    events: Sequence[Event],
+    fmt: str = "tex",
+    genre: str = "",
+    relative: str = "",
+) -> list[dict[str, Any]]:
+    """Joins one file's events into draft -> delivered -> accepted records.
 
     For every delivered unit: the **accepted** version is the last observed
     version of the same paragraph before an agent next delivers a version of
@@ -2347,16 +3383,24 @@ def build_records(paper: str, events: Sequence[Event]) -> list[dict[str, Any]]:
     rewrites; the **feedback** is what the author said in between.
 
     Args:
-        paper: The paper id, copied into every record.
-        events: All events for the paper, any order.
+        doc: The document id, copied into every record.
+        events: All events for the file, any order.
+        fmt: The file's format, from ``file_format``.
+        genre: The file's genre, copied into every record.
+        relative: The file, relative to the document root.
 
     Returns:
         One record per delivered unit that was seen again afterwards, with
         ``kind`` ``edited`` (the author changed it) or ``kept`` (it stands
         verbatim).
     """
-    joiner = _Joiner(_expand_edits(_normalize_times(events)))
-    records = (joiner.record(paper, u) for u in joiner.deliveries.values())
+    joiner = _Joiner(
+        _expand_edits(_resolve_opaque(_normalize_times(events)), fmt), fmt
+    )
+    records = (
+        joiner.record(doc, u, genre, relative)
+        for u in joiner.deliveries.values()
+    )
     return [record for record in records if record is not None]
 
 
@@ -2373,6 +3417,10 @@ def _load_records() -> dict[str, dict[str, Any]]:
             for line in f:
                 if line.strip():
                     record = json.loads(line)
+                    if "paper" in record:  # Version-1 records.
+                        record.setdefault("document", record.pop("paper"))
+                    record.setdefault("genre", "paper")
+                    record.setdefault("file", "")
                     records[record["id"]] = record
     return records
 
@@ -2399,7 +3447,8 @@ def _write_readable(ordered: Sequence[dict[str, Any]]) -> None:
         if record["kind"] != "edited":
             continue
         lines += [
-            f"## {record['id']} · {record['paper']} · "
+            f"## {record['id']} · {record['genre']} · {record['document']}"
+            f"{':' + record['file'] if record.get('file') else ''} · "
             f"{record['slot'] or '?'} · {record['agent'] or '?'} · "
             f"distance {record['distance']}",
             f"delivered {record['delivered_at']} ({record['delivered_from']})"
@@ -2419,41 +3468,131 @@ def _write_readable(ordered: Sequence[dict[str, Any]]) -> None:
     (store_home() / "pairs.md").write_text("\n".join(lines), encoding="utf-8")
 
 
-def harvest_paper(
-    paper: str, info: dict[str, Any], cache: dict[str, Any]
+def _belongs(event_file: str, relative: str) -> bool:
+    """Whether an event tied to ``event_file`` is about ``relative``."""
+    if not event_file:
+        return True
+    named = event_file.lstrip("./")
+    return (
+        named == relative
+        or relative.endswith("/" + named)
+        or named.endswith("/" + relative)
+    )
+
+
+def harvest_document(
+    doc: str, info: dict[str, Any], cache: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """Collects every event for one paper and returns its records."""
+    """Collects every event for one document and returns its records.
+
+    Events are gathered once for the document and then joined file by
+    file, each in its own format and tagged with its own genre. A ``.tex``
+    an agent touched in the repository but nobody registered is registered
+    here (routed by its signals), as the version-1 harvester read every
+    ``.tex`` in the repository.
+    """
     root = pathlib.Path(info["root"])
-    events: list[Event] = list(events_from_logs(paper))
-    for relative in info.get("files") or ["main.tex"]:
+    files: dict[str, Any] = info.setdefault("files", {})
+    registered = frozenset(k for k in files if k != "-")
+    for needle in [str(root), *info.get("aliases", [])]:
+        _REGISTERED[needle] = registered
+    transcripts: list[Event] = []
+    # A repository edited on another machine is named in that machine's
+    # transcripts by the path it had there: its aliases.
+    for where in [root, *map(pathlib.Path, info.get("aliases", []))]:
+        transcripts += [
+            *events_from_claude(where, cache),
+            *events_from_codex(where, cache),
+            *events_from_antigravity(where, cache),
+        ]
+    for event in transcripts:
+        named = event.file.lstrip("./")
+        if (
+            named.endswith(".tex")
+            and (root / named).is_file()
+            and not any(_belongs(named, known) for known in files)
+        ):
+            found = route(root / named, use_registry=False)
+            files[named] = {
+                "genre": found["genre"],
+                "register": found["register"],
+                "source": "inferred",
+            }
+    events: list[Event] = [*events_from_logs(doc), *transcripts]
+    for relative in files:
+        if relative == "-":
+            continue
         if (root / ".git").exists():
             events.extend(events_from_git(root, relative))
-        snapshot(paper, root, relative)
-    events.extend(events_from_snapshots(paper))
-    events.extend(events_from_claude(root, cache))
-    events.extend(events_from_codex(root, cache))
-    events.extend(events_from_antigravity(root, cache))
-    return build_records(paper, events)
+        snapshot(doc, root, relative)
+    events.extend(events_from_snapshots(doc))
+    records = []
+    for relative, meta in files.items():
+        if relative == "-":
+            continue
+        mine = [e for e in events if _belongs(e.file, relative)]
+        records.extend(
+            build_records(
+                doc,
+                mine,
+                file_format(relative),
+                meta.get("genre", "paper"),
+                relative,
+            )
+        )
+    for record in records:
+        record["evidence"] = info.get("evidence", "full")
+    return records
 
 
 def command_harvest(args: argparse.Namespace) -> int:
     """Implements ``cowriter.py harvest``."""
     home = store_home()
-    for tex in args.add or []:
-        print(f"registered {tex} as {register_paper(pathlib.Path(tex))}")
-    registry = _read_json(home / "papers.json", {})
+    for path in args.add or []:
+        doc, relative, info = register_document(pathlib.Path(path))
+        print(f"registered {relative} in {doc} as {info['genre']}")
+    registry = load_registry()
     state = _read_json(home / "state.json", {})
     cache = {} if args.rebuild else state.setdefault("cache", {})
-    records = {} if args.rebuild else _load_records()
+    # Scans from older scanners can never be hit again.
+    cache = {k: v for k, v in cache.items() if f":v{_SCAN_VERSION}:" in k}
+    previous = _load_records()
+    # Records paired by an older harvester are dropped, not kept beside the
+    # new ones: a harvester fix (such as script edits counted as the
+    # author's) must reach records already in the store.
+    harvester = f"{_SCAN_VERSION}.{_AG_SCAN_VERSION}"
+    stale = state.get("harvester") != harvester
+    docs = [args.doc] if args.doc else sorted(registry)
+    records = dict(previous)
+    if args.rebuild or stale:
+        records = {
+            i: r for i, r in records.items() if r.get("document") not in docs
+        }
     before = set(records)
-    papers = [args.paper] if args.paper else sorted(registry)
-    for paper in papers:
-        for record in harvest_paper(paper, registry[paper], cache):
-            record["first_seen"] = records.get(record["id"], {}).get(
-                "first_seen", _now()
-            )
-            records[record["id"]] = record
+    # A digested record keeps that status when a new harvester pairs the same
+    # delivery under a new id; the key includes the genre, so evidence a
+    # digest set aside as out of its genre is seen again by the right one.
+    digested = set(state.get("digested", []))
+    keys = set(state.get("digested_keys", []))
+    keys.update(
+        _delivery_key(r) for r in previous.values() if r["id"] in digested
+    )
+    state["digested_keys"] = sorted(keys)
+    found: dict[str, dict[str, Any]] = {}
+    for doc in docs:
+        if not registry[doc].get("root"):
+            continue  # Inline-only: no file to read the author's edits from.
+        for record in harvest_document(doc, registry[doc], cache):
+            found[record["id"]] = record
+    save_registry(registry)
+    for record_id, record in found.items():
+        record["first_seen"] = previous.get(record_id, {}).get(
+            "first_seen", _now()
+        )
+        records[record_id] = record
     state["cache"] = cache
+    if not args.doc:
+        state["harvester"] = harvester
     state["last_harvest"] = _now()
     _write_json(home / "state.json", state)
     _save_records(records)
@@ -2466,10 +3605,30 @@ def command_harvest(args: argparse.Namespace) -> int:
     return 0
 
 
+def _delivery_key(record: dict[str, Any]) -> str:
+    """Returns a record's identity apart from its pairing: genre, doc, text."""
+    return hashlib.sha1(
+        "\x00".join(
+            (
+                record.get("genre") or "paper",
+                record.get("document", ""),
+                record["delivered"],
+            )
+        ).encode()
+    ).hexdigest()[:16]
+
+
 def _undigested(records: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     state = _read_json(store_home() / "state.json", {})
     seen = set(state.get("digested", []))
-    return [r for r in records if r["kind"] == "edited" and r["id"] not in seen]
+    keys = set(state.get("digested_keys", []))
+    return [
+        r
+        for r in records
+        if r["kind"] == "edited"
+        and r["id"] not in seen
+        and _delivery_key(r) not in keys
+    ]
 
 
 def _pending_proposals() -> list[pathlib.Path]:
@@ -2484,49 +3643,196 @@ def _pending_proposals() -> list[pathlib.Path]:
 
 
 def command_init(args: argparse.Namespace) -> int:
-    """Implements ``cowriter.py init``: create starter profile or link repo."""
+    """Implements ``cowriter.py init``: starter layers, or link a voice repo."""
     link = pathlib.Path(args.link) if args.link else None
-    target = init_profile(link=link)
-    resolved = target.resolve()
-    version = profile_version()
+    target = init_profile(link=link, genre=args.genre)
     if link is not None:
-        print(f"linked {target} -> {resolved} (profile v{version})")
+        print(f"linked {target} -> {target.resolve()}")
+        if is_legacy_profile():
+            print(
+                "note: the linked profile has the version-1 flat layout; "
+                "run `cowriter.py migrate-profile`"
+            )
     else:
-        print(f"initialized {target} (profile v{version})")
+        layers = (
+            [args.genre] if args.genre else ["core", *sorted(load_genres())]
+        )
+        print(f"initialized {target}: {', '.join(layers)}")
     return 0
 
 
 def command_profile(args: argparse.Namespace) -> int:
-    """Implements ``cowriter.py profile``: print resolved profile paths."""
+    """Implements ``cowriter.py profile``: layers, versions, rendering."""
     pdir = profile_dir()
-    voice = profile_path("voice-profile.md")
-    counter = profile_path("counterexamples.md")
-    lexicon = profile_path("lexicon.json")
-    version = profile_version()
-    initialized = (pdir / "voice-profile.md").exists()
-    info = {
+    genres = load_genres()
+    legacy = is_legacy_profile()
+    layers: dict[str, dict[str, Any]] = {}
+    for layer in [None, *sorted(genres)]:
+        directory = layer_dir(layer)
+        voice = layer_file("voice-profile.md", layer)
+        layers[layer or "core"] = {
+            "dir": str(directory),
+            "initialized": (directory / "voice-profile.md").exists(),
+            "version": layer_version(layer),
+            "voice_profile": str(voice),
+            "counterexamples": str(layer_file("counterexamples.md", layer)),
+            "lexicon": str(layer_file("lexicon.json", layer)),
+        }
+    info: dict[str, Any] = {
         "profile_dir": str(pdir),
         "resolved_dir": str(pdir.resolve()) if pdir.exists() else "",
         "linked": pdir.is_symlink(),
-        "initialized": initialized,
-        "starter": version == "0.0.0",
-        "version": version,
-        "voice_profile": str(voice),
-        "counterexamples": str(counter),
-        "lexicon": str(lexicon),
+        "legacy_layout": legacy,
+        "layers": layers,
     }
+    if args.genre:
+        genre_spec(args.genre)
+        info["genre"] = args.genre
+        if args.render:
+            voice, counter = render_profile(args.genre)
+            info["rendered"] = {
+                "voice_profile": str(voice),
+                "counterexamples": str(counter),
+            }
     if args.json:
         print(json.dumps(info, indent=2))
         return 0
-    mode = "starter" if info["starter"] else "personalized"
-    state_note = "" if initialized else " (not initialized; using template)"
-    print(f"profile dir:     {pdir}{state_note}")
+    print(f"profile dir: {pdir}")
     if info["linked"]:
-        print(f"linked to:       {info['resolved_dir']}")
-    print(f"version:         {version} ({mode})")
-    print(f"voice-profile:   {voice}")
-    print(f"counterexamples: {counter}")
-    print(f"lexicon:         {lexicon}")
+        print(f"linked to:   {info['resolved_dir']}")
+    if legacy:
+        print(
+            "layout:      version-1 (flat; read as the paper overlay) -- "
+            "run `cowriter.py migrate-profile`"
+        )
+    shown = ["core", args.genre] if args.genre else list(layers)
+    for name in shown:
+        entry = layers[name]
+        state = "starter" if entry["version"] == "0.0.0" else "personalized"
+        if not entry["initialized"]:
+            state += ", template"
+        print(
+            f"  {name:<12} v{entry['version']:<8} ({state})  "
+            f"{entry['voice_profile']}"
+        )
+    if "rendered" in info:
+        print(f"rendered:    {info['rendered']['voice_profile']}")
+        print(f"             {info['rendered']['counterexamples']}")
+    return 0
+
+
+def command_route(args: argparse.Namespace) -> int:
+    """Implements ``cowriter.py route``: which genre a file is."""
+    path = pathlib.Path(args.file)
+    if args.set:
+        genre, _, register = args.set.partition("/")
+        genre_spec(genre)
+        if register:
+            _check_choice(genre, "registers", register)
+        doc, relative, info = register_document(path, args.doc, genre, register)
+        result = {
+            "genre": info["genre"],
+            "register": info["register"],
+            "confidence": "high",
+            "source": "registry",
+            "document": doc,
+            "reasons": [f"set by the author for {doc}:{relative}"],
+            "scores": {},
+        }
+    else:
+        result = route(path)
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return 0
+    print(
+        f"genre: {result['genre']}  register: {result['register']}  "
+        f"confidence: {result['confidence']}  ({result['source']})"
+    )
+    for reason in result["reasons"]:
+        print(f"  - {reason}")
+    if result["confidence"] != "high":
+        ranked = sorted(result["scores"].items(), key=lambda kv: -kv[1])
+        print("  scores: " + ", ".join(f"{g} {s}" for g, s in ranked))
+        print(
+            "  ask the author, then: cowriter.py route --file "
+            f"{args.file} --set GENRE[/REGISTER]"
+        )
+    return 0
+
+
+def command_doc(args: argparse.Namespace) -> int:
+    """Implements ``cowriter.py doc``: a document's files and evidence weight.
+
+    ``--evidence weak`` marks a document whose text is mostly an agent's
+    (the author edited it, but did not write most of it): its records reach
+    the digest marked weak, may support a candidate but never justify one
+    alone, and never supply a specimen.
+    """
+    registry = load_registry()
+    if args.doc not in registry and args.genre:
+        # A document known only from inline log entries, with no file.
+        registry[args.doc] = {"root": "", "files": {}}
+    if args.doc not in registry:
+        raise SystemExit(
+            f"doc: no document {args.doc!r}; "
+            f"known: {', '.join(sorted(registry))}"
+        )
+    info = registry[args.doc]
+    if args.genre:
+        genre_spec(args.genre)
+        info["genre"] = args.genre
+    if args.evidence:
+        info["evidence"] = args.evidence
+    if args.note is not None:
+        info["evidence_note"] = args.note
+    for alias in args.alias or []:
+        if alias not in info.setdefault("aliases", []):
+            info["aliases"].append(alias)
+    if args.genre or args.evidence or args.note is not None or args.alias:
+        save_registry(registry)
+    print(f"{args.doc}: {info['root'] or '(no repository; inline entries)'}")
+    if info.get("genre"):
+        print(f"  default genre: {info['genre']}")
+    print(
+        f"  evidence: {info.get('evidence', 'full')}"
+        + (f" ({info['evidence_note']})" if info.get("evidence_note") else "")
+    )
+    for alias in info.get("aliases", []):
+        print(f"  alias: {alias}")
+    for relative, meta in sorted(info.get("files", {}).items()):
+        print(
+            f"  {relative}: {meta.get('genre')}/{meta.get('register')}"
+            f" ({meta.get('source')})"
+        )
+    return 0
+
+
+def command_homes(args: argparse.Namespace) -> int:
+    """Implements ``cowriter.py homes``: other machines' transcripts.
+
+    ``--add DIR`` records a folder laid out like a home directory (for
+    example an unpacked export of a laptop), so harvest reads its Claude
+    Code, Codex and Antigravity transcripts too.
+    """
+    path = store_home() / "transcript-homes.json"
+    listed = _read_json(path, [])
+    if args.add:
+        folder = pathlib.Path(args.add).expanduser().resolve()
+        if not folder.is_dir():
+            raise SystemExit(f"homes: no folder {folder}")
+        if all(entry["path"] != str(folder) for entry in listed):
+            listed.append({"path": str(folder), "host": args.host})
+            _write_json(path, listed)
+    for entry in listed:
+        host = f" ({entry['host']})" if entry.get("host") else ""
+        print(f"{entry['path']}{host}")
+    return 0
+
+
+def command_migrate_profile(args: argparse.Namespace) -> int:
+    """Implements ``cowriter.py migrate-profile``."""
+    for action in migrate_profile(dry_run=args.dry_run):
+        print(("[dry-run] " if args.dry_run else "") + action)
     return 0
 
 
@@ -2545,83 +3851,132 @@ def command_status(args: argparse.Namespace) -> int:
     state = _read_json(store_home() / "state.json", {})
     print(f"store: {store_home()}")
     pdir = profile_dir()
-    pnote = (
-        f" -> {pdir.resolve()}"
-        if pdir.is_symlink()
-        else ("" if (pdir / "voice-profile.md").exists() else " (starter)")
-    )
-    print(f"profile: {pdir}{pnote} (v{profile_version()})")
+    note = f" -> {pdir.resolve()}" if pdir.is_symlink() else ""
+    layout = " (version-1 flat layout)" if is_legacy_profile() else ""
+    print(f"profile: {pdir}{note}{layout}; core v{layer_version(None)}")
     print(f"last harvest: {state.get('last_harvest', 'never')}")
     print(f"last packet: {state.get('last_packet', 'never')}")
     print(f"last proposal: {state.get('last_proposal', 'never')}")
-    by_kind: dict[str, int] = {}
+    by_genre: dict[str, list[dict[str, Any]]] = {}
     for record in records.values():
-        by_kind[record["kind"]] = by_kind.get(record["kind"], 0) + 1
-    print(f"records: {by_kind}; edited and not yet digested: {len(new)}")
-    by_version: dict[str, list[float]] = {}
-    for record in records.values():
-        version = record.get("profile_version") or "unlogged"
-        by_version.setdefault(version, []).append(record["distance"])
-    for version, distances in sorted(by_version.items()):
-        mean = sum(distances) / len(distances)
+        by_genre.setdefault(record.get("genre") or "paper", []).append(record)
+    undigested = {g: 0 for g in by_genre}
+    for record in new:
+        undigested[record.get("genre") or "paper"] += 1
+    for genre, group in sorted(by_genre.items()):
+        kinds: dict[str, int] = {}
+        for record in group:
+            kinds[record["kind"]] = kinds.get(record["kind"], 0) + 1
         print(
-            f"  profile {version:>9}: n={len(distances):3d}  "
-            f"mean edit distance {mean:.3f}"
+            f"{genre} (v{layer_version(genre)}): {kinds}; edited and not "
+            f"yet digested: {undigested[genre]}"
         )
+        by_version: dict[str, list[float]] = {}
+        for record in group:
+            version = record.get("profile_version") or "unlogged"
+            by_version.setdefault(version, []).append(record["distance"])
+        for version, distances in sorted(by_version.items()):
+            mean = sum(distances) / len(distances)
+            print(
+                f"  {genre} {version:>9}: n={len(distances):3d}  "
+                f"mean edit distance {mean:.3f}"
+            )
     for path in pending:
         print(f"awaiting ruling: {path}")
     return 0
 
 
 def command_packet(args: argparse.Namespace) -> int:
-    """Implements ``cowriter.py packet``: the digest's reading.
+    """Implements ``cowriter.py packet``: the digest's reading, per genre.
 
-    Written whenever at least one edited record is undigested; the author
-    decides when to run it. The packet is a directory holding everything the
+    One packet per genre with at least one undigested edited record (or
+    only ``--genre``). A packet is a directory holding everything its
     digest reads, so the agent that runs it needs access to nothing else:
-    the undigested records, the log entries with a Note or Unsure since the
-    last proposal, and copies of the profile, the counterexamples and the
-    digest brief. Records are marked digested only when ``file`` records the
-    proposal. Exit status 0 means a packet was written (its path is
-    printed), 3 means there was nothing new to digest.
+    the genre's undigested records; the log entries of that genre with a
+    Note or Unsure since its last proposal; ``core/`` and ``genre/``,
+    copies of both layers' voice profile, counterexamples and lexicon;
+    ``other-genres/``, the other overlays' voice profiles, read only, so
+    a pattern already ruled in another genre can be proposed for the core;
+    and the digest brief. Records are marked digested only when ``file``
+    records the proposal. Exit status 0 means at least one packet was
+    written (one path per line), 3 means there was nothing to digest.
     """
-    del args  # Unused.
     home = store_home()
     state = _read_json(home / "state.json", {})
     new = _undigested(_load_records().values())
-    last = state.get("last_proposal")
-    if not new:
+    by_genre: dict[str, list[dict[str, Any]]] = {}
+    for record in new:
+        by_genre.setdefault(record.get("genre") or "paper", []).append(record)
+    if args.genre:
+        by_genre = {args.genre: by_genre.get(args.genre, [])}
+    by_genre = {g: rs for g, rs in by_genre.items() if rs}
+    if not by_genre:
+        last = state.get("last_proposal")
         print(f"nothing to digest: no new edits since {last or 'the start'}")
         return 3
-    directory = home / "packets" / _now().replace(":", "")
-    directory.mkdir(parents=True, exist_ok=True)
-    with (directory / "pairs.jsonl").open("w", encoding="utf-8") as f:
-        for record in sorted(new, key=lambda r: r["delivered_at"]):
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
-    (directory / "notes.md").write_text(
-        "\n\n".join(_notes_since(last or "")), encoding="utf-8"
-    )
-    for name in ("voice-profile.md", "counterexamples.md"):
-        (directory / name).write_text(
-            profile_path(name).read_text(encoding="utf-8"), encoding="utf-8"
+    stamp = _now().replace(":", "")
+    last_by_genre = state.setdefault("last_proposal_by_genre", {})
+    for genre, group in sorted(by_genre.items()):
+        directory = home / "packets" / f"{stamp}-{genre}"
+        directory.mkdir(parents=True, exist_ok=True)
+        with (directory / "pairs.jsonl").open("w", encoding="utf-8") as f:
+            for record in sorted(group, key=lambda r: r["delivered_at"]):
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        since = last_by_genre.get(genre) or state.get("last_proposal") or ""
+        (directory / "notes.md").write_text(
+            "\n\n".join(_notes_since(since, genre)), encoding="utf-8"
         )
-    digest_brief = SKILL_DIR / "references" / "digest.md"
-    (directory / "digest.md").write_text(
-        digest_brief.read_text(encoding="utf-8"), encoding="utf-8"
-    )
+        for layer, sub in ((None, "core"), (genre, "genre")):
+            (directory / sub).mkdir(exist_ok=True)
+            for name in LAYER_FILES:
+                (directory / sub / name).write_text(
+                    layer_text(name, layer), encoding="utf-8"
+                )
+        others = directory / "other-genres"
+        others.mkdir(exist_ok=True)
+        for other in sorted(load_genres()):
+            if (
+                other != genre
+                and (layer_dir(other) / "voice-profile.md").exists()
+            ):
+                (others / f"{other}.md").write_text(
+                    layer_text("voice-profile.md", other), encoding="utf-8"
+                )
+        weak = {
+            doc: info.get("evidence_note", "")
+            for doc, info in load_registry().items()
+            if info.get("evidence") == "weak"
+        }
+        _write_json(
+            directory / "packet.json",
+            {
+                "weak_documents": weak,
+                "genre": genre,
+                "genre_spec": load_genres().get(genre, {}),
+                "core_version": layer_version(None),
+                "genre_version": layer_version(genre),
+                "records": len(group),
+            },
+        )
+        brief = SKILL_DIR / "references" / "digest.md"
+        (directory / "digest.md").write_text(
+            brief.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        print(directory)
     state["last_packet"] = _now()
     _write_json(home / "state.json", state)
-    print(directory)
     return 0
 
 
-def _notes_since(since: str) -> list[str]:
+def _notes_since(since: str, genre: str | None = None) -> list[str]:
     """Returns log entries dated from ``since`` with the author's words."""
     notes = []
-    for paper in _read_json(store_home() / "papers.json", {}):
-        for path in sorted((paper_dir(paper) / "log").glob("*.md")):
+    for doc in load_registry():
+        for path in sorted((document_dir(doc) / "log").glob("*.md")):
             entry = parse_entry(path)
             if entry is None or entry.meta.get("date", "") < since:
+                continue
+            if genre and entry.meta.get("genre", "paper") != genre:
                 continue
             if entry.sections.get("Note") or entry.sections.get("Unsure"):
                 notes.append(entry.render())
@@ -2632,7 +3987,8 @@ def command_file(args: argparse.Namespace) -> int:
     """Implements ``cowriter.py file``: records a finished digest proposal.
 
     Moves ``PACKET/proposal.md`` to ``proposals/<packet name>.md`` and marks
-    the packet's records digested, so the next packet starts after them.
+    the packet's records digested, so the next packet of that genre starts
+    after them.
     """
     home = store_home()
     packet = pathlib.Path(args.packet).expanduser().resolve()
@@ -2642,15 +3998,22 @@ def command_file(args: argparse.Namespace) -> int:
     text = proposal.read_text(encoding="utf-8")
     if "status: pending" not in text:
         raise SystemExit("file: proposal.md lacks 'status: pending' header")
+    genre = _read_json(packet / "packet.json", {}).get("genre", "")
     target = home / "proposals" / f"{packet.name}.md"
     target.parent.mkdir(exist_ok=True)
     proposal.replace(target)
-    ids = set()
     with (packet / "pairs.jsonl").open(encoding="utf-8") as f:
-        ids = {json.loads(line)["id"] for line in f if line.strip()}
+        filed = [json.loads(line) for line in f if line.strip()]
+    ids = {record["id"] for record in filed}
     state = _read_json(home / "state.json", {})
     state["digested"] = sorted(set(state.get("digested", [])) | ids)
+    state["digested_keys"] = sorted(
+        set(state.get("digested_keys", []))
+        | {_delivery_key(record) for record in filed}
+    )
     state["last_proposal"] = _now()
+    if genre:
+        state.setdefault("last_proposal_by_genre", {})[genre] = _now()
     _write_json(home / "state.json", state)
     print(target)
     return 0
@@ -2669,27 +4032,50 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     init = commands.add_parser(
-        "init", help="initialize starter profile or link a private voice dir"
+        "init", help="initialize starter layers or link a private voice dir"
     )
     init.add_argument(
         "--link",
         metavar="DIR",
         help="symlink ~/.co-writer/profile to an existing voice repo directory",
     )
+    init.add_argument(
+        "--genre", help="initialize (or add) only this genre's overlay"
+    )
     init.set_defaults(handler=command_init)
 
     prof = commands.add_parser(
-        "profile", help="show active voice profile paths and version"
+        "profile", help="show the profile's layers; render one genre"
+    )
+    prof.add_argument("--genre", help="the genre to show or render")
+    prof.add_argument(
+        "--render",
+        action="store_true",
+        help="write core + overlay to ~/.co-writer/rendered/<genre>.md",
     )
     prof.add_argument("--json", action="store_true", help="emit JSON output")
     prof.set_defaults(handler=command_profile)
 
+    rte = commands.add_parser("route", help="which genre a file belongs to")
+    rte.add_argument("--file", required=True)
+    rte.add_argument("--doc", "--paper", dest="doc")
+    rte.add_argument(
+        "--set", metavar="GENRE[/REGISTER]", help="record the author's answer"
+    )
+    rte.add_argument("--json", action="store_true")
+    rte.set_defaults(handler=command_route)
+
     log = commands.add_parser("log", help="record one delivered rewrite")
-    log.add_argument("--file", help="the .tex the text belongs to")
-    log.add_argument("--paper", help="paper id; inline mode, or override")
+    log.add_argument("--file", help="the file the text belongs to")
+    log.add_argument(
+        "--doc", "--paper", dest="doc", help="document id; inline, or override"
+    )
+    log.add_argument("--genre", help="the genre (default: recorded or routed)")
     log.add_argument("--agent", required=True, choices=AGENTS)
-    log.add_argument("--slot", required=True, choices=SLOTS)
-    log.add_argument("--register", required=True, choices=REGISTERS)
+    log.add_argument("--slot", required=True, help="one of the genre's slots")
+    log.add_argument(
+        "--register", default="", help="one of the genre's registers"
+    )
     log.add_argument("--cold-read", default="n/a", choices=("yes", "no", "n/a"))
     log.add_argument(
         "--input", required=True, help="path, '-' for stdin, or text"
@@ -2702,10 +4088,11 @@ def _parser() -> argparse.ArgumentParser:
     log.set_defaults(handler=command_log)
 
     session = commands.add_parser("session", help="close a session")
-    session.add_argument("--file", required=True)
-    session.add_argument("--paper")
+    session.add_argument("--file")
+    session.add_argument("--doc", "--paper", dest="doc")
+    session.add_argument("--genre")
     session.add_argument("--agent", required=True, choices=AGENTS)
-    session.add_argument("--register", default="", choices=("", *REGISTERS))
+    session.add_argument("--register", default="")
     session.add_argument("--asked", required=True)
     session.add_argument("--produced", required=True)
     session.add_argument("--wrong", required=True, help="verbatim, or none")
@@ -2714,13 +4101,13 @@ def _parser() -> argparse.ArgumentParser:
     session.set_defaults(handler=command_session)
 
     harvest = commands.add_parser("harvest", help="rebuild the pairs")
-    harvest.add_argument("--paper")
+    harvest.add_argument("--doc", "--paper", dest="doc")
     harvest.add_argument("--rebuild", action="store_true")
     harvest.add_argument(
         "--add",
         action="append",
-        metavar="TEX",
-        help="register a .tex for harvesting before anything is logged",
+        metavar="FILE",
+        help="register a file for harvesting before anything is logged",
     )
     harvest.set_defaults(handler=command_harvest)
 
@@ -2728,7 +4115,8 @@ def _parser() -> argparse.ArgumentParser:
     status.add_argument("--brief", action="store_true")
     status.set_defaults(handler=command_status)
 
-    packet = commands.add_parser("packet", help="write a digest packet")
+    packet = commands.add_parser("packet", help="write digest packets")
+    packet.add_argument("--genre", help="only this genre's packet")
     packet.set_defaults(handler=command_packet)
 
     filing = commands.add_parser("file", help="record a digest proposal")
@@ -2737,17 +4125,49 @@ def _parser() -> argparse.ArgumentParser:
 
     migrate = commands.add_parser("migrate", help="import old .co-writer dirs")
     migrate.add_argument("dirs", nargs="+")
-    migrate.add_argument("--paper")
+    migrate.add_argument("--doc", "--paper", dest="doc")
     migrate.add_argument(
         "--delete", action="store_true", help="remove the originals"
     )
     migrate.set_defaults(handler=command_migrate)
+
+    docp = commands.add_parser(
+        "doc", help="show a document; mark its evidence weak or full"
+    )
+    docp.add_argument("doc")
+    docp.add_argument("--evidence", choices=("full", "weak"))
+    docp.add_argument(
+        "--genre", help="the document's default genre (inline entries)"
+    )
+    docp.add_argument("--note", help="why, in the author's words")
+    docp.add_argument(
+        "--alias",
+        action="append",
+        metavar="PATH",
+        help="the path this repository had on another machine",
+    )
+    docp.set_defaults(handler=command_doc)
+
+    homes = commands.add_parser(
+        "homes", help="list or add other machines' transcript folders"
+    )
+    homes.add_argument("--add", metavar="DIR", help="a home-like folder")
+    homes.add_argument("--host", default="", help="the machine it came from")
+    homes.set_defaults(handler=command_homes)
+
+    mprof = commands.add_parser(
+        "migrate-profile",
+        help="move a version-1 flat profile into core/ + genres/paper/",
+    )
+    mprof.add_argument("--dry-run", action="store_true")
+    mprof.set_defaults(handler=command_migrate_profile)
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Runs the command line."""
     args = _parser().parse_args(argv)
+    load_registry()  # Migrates a version-1 store before any command runs.
     return args.handler(args)
 
 

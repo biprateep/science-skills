@@ -1,0 +1,245 @@
+{
+  "_comment": "Engine data for co-writer's genres: the slots and registers each genre's log entries may use, and the signals `cowriter.py route` scores to pick a genre for a file. Personal voice never lives here; it lives in <profile>/core/ and <profile>/genres/<genre>/. A profile may add a genre, or extend one, with <profile>/genres/<genre>/genre.json in this same shape.",
+  "paper": {
+    "title": "Journal and conference papers",
+    "registers": [
+      "journal",
+      "workshop"
+    ],
+    "default_register": "journal",
+    "slots": [
+      "abstract",
+      "intro-opener",
+      "gap",
+      "methods",
+      "definition",
+      "equation",
+      "results",
+      "interpretation",
+      "limitation",
+      "close",
+      "caption",
+      "appendix",
+      "mixed"
+    ],
+    "signals": {
+      "suffixes": {
+        ".tex": 1
+      },
+      "path": {
+        "(^|/)(paper|manuscript|draft|article)s?[^/]*(/|$)": 2
+      },
+      "text": {
+        "\\\\documentclass(\\[[^]]*\\])?\\{(aastex\\d*|mnras|revtex\\d*|elsarticle|aa|emulateapj|neurips[_\\w]*|icml[_\\w]*|iclr[_\\w]*)\\}": 4,
+        "\\\\begin\\{abstract\\}": 2,
+        "\\\\(bibliography|printbibliography)\\b": 1,
+        "\\\\(citep|citet)\\{": 1
+      }
+    }
+  },
+  "tutorial": {
+    "title": "Tutorials, notebooks and software documentation",
+    "registers": [
+      "notebook",
+      "guide",
+      "reference"
+    ],
+    "default_register": "guide",
+    "slots": [
+      "motivation",
+      "prerequisites",
+      "step",
+      "output",
+      "concept",
+      "aside",
+      "troubleshooting",
+      "next-steps",
+      "caption",
+      "mixed"
+    ],
+    "signals": {
+      "suffixes": {
+        ".ipynb": 3,
+        ".md": 1,
+        ".rst": 1,
+        ".qmd": 1,
+        ".py": 0
+      },
+      "path": {
+        "(^|/)(docs?|tutorials?|examples?|notebooks?|guides?|howto)(/|$)": 3,
+        "(^|/)README(\\.\\w+)?$": 3
+      },
+      "text": {
+        "^# %% \\[markdown\\]": 2,
+        "^jupyter:\\s*$|^#\\s*jupyter:\\s*$": 1,
+        "\\{(func|class|meth|mod|attr|doc|ref)\\}`": 2,
+        "^```\\{code-cell\\}": 3,
+        "^(pip|uv|conda) install\\b": 1,
+        "^```(python|bash|sh|console)\\s*$": 1
+      }
+    },
+    "register_by_suffix": {
+      ".ipynb": "notebook",
+      ".py": "notebook"
+    }
+  },
+  "blog": {
+    "title": "Blog posts and essays",
+    "registers": [
+      "technical",
+      "personal"
+    ],
+    "default_register": "technical",
+    "slots": [
+      "hook",
+      "context",
+      "explanation",
+      "story",
+      "example",
+      "takeaway",
+      "close",
+      "caption",
+      "mixed"
+    ],
+    "signals": {
+      "suffixes": {
+        ".md": 1,
+        ".qmd": 1,
+        ".mdx": 2
+      },
+      "path": {
+        "(^|/)(_posts|posts?|blog|essays?|content/posts?)(/|$)": 4
+      },
+      "text": {
+        "^layout:\\s*post\\b": 4,
+        "^(tags|categories):": 2,
+        "^date:\\s*\\d{4}-\\d{2}-\\d{2}": 1
+      }
+    }
+  },
+  "grant": {
+    "title": "Research grants and proposals",
+    "registers": [
+      "nsf",
+      "nasa",
+      "doe",
+      "foundation",
+      "fellowship",
+      "internal"
+    ],
+    "default_register": "nsf",
+    "slots": [
+      "summary",
+      "aims",
+      "significance",
+      "background",
+      "gap",
+      "approach",
+      "preliminary",
+      "timeline",
+      "management",
+      "broader-impacts",
+      "risks",
+      "data-management",
+      "budget-justification",
+      "caption",
+      "mixed"
+    ],
+    "signals": {
+      "suffixes": {
+        ".tex": 0,
+        ".md": 0
+      },
+      "path": {
+        "(^|/)(grants?|proposals?|nsf|roses|nasa|doe|fellowships?)[^/]*(/|$)": 4
+      },
+      "text": {
+        "(?i)project (summary|description)": 3,
+        "(?i)broader impacts?": 3,
+        "(?i)intellectual merit": 3,
+        "(?i)specific aims": 3,
+        "(?i)data management plan": 2,
+        "(?i)(results from prior (nsf )?support|relevance to nasa)": 3,
+        "(?i)(work plan|management plan|budget justification)": 1
+      }
+    }
+  },
+  "book": {
+    "title": "Books and book chapters",
+    "registers": [
+      "textbook",
+      "popular"
+    ],
+    "default_register": "textbook",
+    "slots": [
+      "chapter-opener",
+      "exposition",
+      "worked-example",
+      "box",
+      "transition",
+      "summary",
+      "exercise",
+      "caption",
+      "mixed"
+    ],
+    "signals": {
+      "suffixes": {
+        ".tex": 0,
+        ".md": 0,
+        ".qmd": 0
+      },
+      "path": {
+        "(^|/)(book|chapters?|ch\\d+)[^/]*(/|$)": 3
+      },
+      "text": {
+        "\\\\documentclass(\\[[^]]*\\])?\\{(book|memoir|krantz|svmono|scrbook)\\}": 5,
+        "\\\\chapter\\*?\\{": 3,
+        "^\\s*type:\\s*book\\b": 4,
+        "\\\\begin\\{exercise\\}|^#+ Exercises?\\b": 2
+      }
+    }
+  },
+  "application": {
+    "title": "Academic job applications (cover letters, research, teaching and diversity statements)",
+    "registers": [
+      "cover-letter",
+      "research-statement",
+      "teaching-statement",
+      "diversity-statement",
+      "other"
+    ],
+    "default_register": "research-statement",
+    "slots": [
+      "opening",
+      "summary",
+      "past-research",
+      "current-research",
+      "future-research",
+      "fit",
+      "teaching-philosophy",
+      "teaching-experience",
+      "mentoring",
+      "service",
+      "close",
+      "caption",
+      "mixed"
+    ],
+    "signals": {
+      "suffixes": {
+        ".tex": 0,
+        ".md": 0
+      },
+      "path": {
+        "(?i)(^|/)[^/]*(jobs?|applications?|faculty|postdoc|statements?|cover[-_ ]?letters?)[^/]*(/|$)": 4
+      },
+      "text": {
+        "(?i)dear (members of the )?(search|hiring|selection) committee": 4,
+        "(?i)\\b(research|teaching|diversity|mentoring) statement\\b": 3,
+        "(?i)statement of (research|teaching)": 3,
+        "(?i)I am (writing|delighted|pleased|excited) to apply": 4,
+        "(?i)teaching philosophy": 2,
+        "(?i)\\bfaculty position\\b|\\bassistant professor\\b": 2
+      }
+    }
+  }
+}

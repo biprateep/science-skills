@@ -309,6 +309,13 @@ ask_tty() {
     if { : </dev/tty; } 2>/dev/null; then read "$@" </dev/tty; else read "$@"; fi
 }
 
+show_voice_profile() {
+    # The profile's layers and versions; a version-1 flat profile gets the
+    # command that moves it into core/ + genres/paper/.
+    python3 "$COWRITER_SCRIPT" profile 2>/dev/null \
+        | grep -E '^(layout|  [a-z][a-z0-9_-]* +v)' | sed 's/^/    /' || true
+}
+
 sync_git_voice_profile() {
     local dir="$1"
     local branch="${2:-}"
@@ -418,14 +425,15 @@ configure_voice_profile() {
         return
     fi
 
-    if [ -z "$source" ] && [ -f "$target/voice-profile.md" ]; then
+    if [ -z "$source" ] && { [ -f "$target/core/voice-profile.md" ] \
+            || [ -f "$target/voice-profile.md" ]; }; then
         if [ -L "$target" ]; then
             echo "    configured: $target -> $(readlink "$target")"
         else
             echo "    configured: $target"
         fi
         sync_git_voice_profile "$target" "$branch"
-        python3 "$COWRITER_SCRIPT" profile | grep -E '^(version|voice-profile):' | sed 's/^/    /' || true
+        show_voice_profile
         echo "    (to switch repos: bash scripts/install.sh --voice-profile <dir|git-url>)"
         return
     fi
@@ -488,7 +496,7 @@ configure_voice_profile() {
                     && [ "$(normalize_git_url "$existing_origin")" = "$(normalize_git_url "$source")" ]; then
                 echo "    configured: $target ($existing_origin)"
                 sync_git_voice_profile "$target" "$branch"
-                python3 "$COWRITER_SCRIPT" profile | grep -E '^(version|voice-profile):' | sed 's/^/    /' || true
+                show_voice_profile
                 return
             fi
             echo "    error: $target already exists; move or remove it before cloning $source" >&2
@@ -501,7 +509,7 @@ configure_voice_profile() {
         clone_args+=("$source" "$target")
         if git "${clone_args[@]}"; then
             echo "    cloned: $source -> $target"
-            python3 "$COWRITER_SCRIPT" profile | grep -E '^(version|voice-profile):' | sed 's/^/    /' || true
+            show_voice_profile
         else
             VOICE_FAILED=1
         fi
@@ -512,7 +520,7 @@ configure_voice_profile() {
         fi
         if python3 "$COWRITER_SCRIPT" init --link "$source" | sed 's/^/    /'; then
             sync_git_voice_profile "$target" "$branch"
-            python3 "$COWRITER_SCRIPT" profile | grep -E '^(version|voice-profile):' | sed 's/^/    /' || true
+            show_voice_profile
         else
             VOICE_FAILED=1
         fi

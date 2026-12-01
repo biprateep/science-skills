@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: MIT
 #
 # co-writer's update, run when the author asks for it ("co-writer update"):
-# harvest the logs, the paper's git history and every agent's transcripts;
-# if there are edits no digest has seen, write a packet, have an agent
-# digest it into a proposal, and file the proposal for the author to rule on
-# in "co-writer review". The profile is never changed here.
+# harvest the logs, each document's git history and every agent's
+# transcripts; if there are edits no digest has seen, write one packet per
+# genre with new edits, have an agent digest each into a proposal, and file
+# the proposals for the author to rule on in "co-writer review". The profile
+# is never changed here.
 #
 #   update.sh [--manual]
 #
@@ -35,40 +36,43 @@ echo "== $(date -Iseconds) co-writer update"
 "${COWRITER[@]}" harvest
 
 set +e
-packet="$("${COWRITER[@]}" packet)"
+packets="$("${COWRITER[@]}" packet)"
 status=$?
 set -e
 if [[ $status -eq 3 ]]; then
-  echo "$packet"
+  echo "$packets"
   exit 0
 elif [[ $status -ne 0 ]]; then
   echo "packet creation failed (exit $status)" >&2
   exit "$status"
 fi
-echo "packet: $packet"
+mapfile -t packet_list <<<"$packets"
+for packet in "${packet_list[@]}"; do echo "packet: $packet"; done
 if [[ "$manual" == true ]]; then
-  echo "Follow digest.md in $packet in the current agent session."
-  echo "Then run: python3 '$SKILL/scripts/cowriter.py' file '$packet'"
+  echo "Follow digest.md in each packet above in the current agent session."
+  for packet in "${packet_list[@]}"; do
+    echo "Then run: python3 '$SKILL/scripts/cowriter.py' file '$packet'"
+  done
   exit 0
 fi
 
 prompt="You are running the co-writer digest. Read digest.md in this \
-directory and follow it exactly: read pairs.jsonl, notes.md, \
-voice-profile.md, counterexamples.md and any extra-*.md here, and write \
+directory and follow it exactly: read packet.json, pairs.jsonl, notes.md, \
+core/, genre/, other-genres/ and any extra-*.md here, and write \
 proposal.md here. Write no other file."
 
-cd "$packet"
-if [[ -n "${CO_WRITER_DIGEST_CMD:-}" ]]; then
-  $CO_WRITER_DIGEST_CMD "$prompt"
-elif command -v claude >/dev/null; then
-  claude -p "$prompt" \
-    --allowedTools "Read,Write,Glob,Grep" \
-    --permission-mode acceptEdits \
-    --output-format text >digest.out
-else
-  echo "no digest agent (install claude or set CO_WRITER_DIGEST_CMD);" \
-    "packet left at $packet: digest it in a session with references/digest.md"
-  exit 0
-fi
-
-"${COWRITER[@]}" file "$packet"
+for packet in "${packet_list[@]}"; do
+  if [[ -n "${CO_WRITER_DIGEST_CMD:-}" ]]; then
+    (cd "$packet" && $CO_WRITER_DIGEST_CMD "$prompt")
+  elif command -v claude >/dev/null; then
+    (cd "$packet" && claude -p "$prompt" \
+      --allowedTools "Read,Write,Glob,Grep" \
+      --permission-mode acceptEdits \
+      --output-format text >digest.out)
+  else
+    echo "no digest agent (install claude or set CO_WRITER_DIGEST_CMD);" \
+      "packet left at $packet: digest it in a session with references/digest.md"
+    continue
+  fi
+  "${COWRITER[@]}" file "$packet"
+done

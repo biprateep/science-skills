@@ -7,20 +7,24 @@ a coinage. This script prints every occurrence of a stock phrase so a writer
 can see it; a hit is a place to look, and the writer decides.
 
 Two lexicons. MANNERED is figurative stock phrasing. NEVER combines universal
-boilerplate bans with optional author-specific bans loaded from
-``lexicon.json`` in the active co-writer profile directory
-(``$CO_WRITER_PROFILE_DIR``, or ``$CO_WRITER_HOME/profile``, default
-``~/.co-writer/profile``). An author's ``lexicon.json`` may also list
-``"allow"`` patterns for phrases their own prose legitimately uses; any hit
-matching an allowed pattern is skipped. Dashes and sentences ending in "?" are
-tallied separately.
+boilerplate bans with optional author-specific bans loaded from the active
+co-writer profile directory (``$CO_WRITER_PROFILE_DIR``, or
+``$CO_WRITER_HOME/profile``, default ``~/.co-writer/profile``): the core's
+``core/lexicon.json``, then, with ``--genre G``, the genre's
+``genres/G/lexicon.json`` (a version-1 flat profile's ``lexicon.json`` is
+read as the core). A ``lexicon.json`` may also list ``"allow"`` patterns for
+phrases the author's prose legitimately uses; any hit matching an allowed
+pattern is skipped, so a genre can allow what the core bans. Dashes and
+sentences ending in "?" are tallied separately.
 
     python check_mannered.py FILE [FILE ...]    every hit, with context
     python check_mannered.py --count FILE ...   one line per file
     python check_mannered.py --quiet FILE ...   exit 1 if any hit, print nothing
+    python check_mannered.py --genre G FILE ... with the genre's lexicon too
     python check_mannered.py --profile-dir DIR FILE ...
 
-Lines beginning ">" (quoted text) and "%" (LaTeX comments) are skipped.
+Lines beginning ">" (quoted text) and "%" (LaTeX comments), and fenced code
+blocks, are skipped.
 Standard library only.
 """
 
@@ -134,22 +138,46 @@ def resolve_profile_dir(
     return base / "profile"
 
 
+def lexicon_paths(
+    profile_dir: pathlib.Path | None = None, genre: str | None = None
+) -> list[pathlib.Path]:
+    """Returns the lexicon files that apply, core first, then the genre's."""
+    base = resolve_profile_dir(profile_dir)
+    if not (base / "core").is_dir():
+        return [base / "lexicon.json"]  # Version-1 flat profile.
+    paths = [base / "core" / "lexicon.json"]
+    if genre:
+        paths.append(base / "genres" / genre / "lexicon.json")
+    return paths
+
+
 def load_lexicon(
     profile_dir: pathlib.Path | None = None,
+    genre: str | None = None,
 ) -> tuple[list[tuple[str, str]], list[str]]:
     """Loads Never entries and allow patterns from the active profile.
 
     Args:
-      profile_dir: Optional profile directory containing ``lexicon.json``.
+      profile_dir: Optional profile directory (the core and genre layers'
+        ``lexicon.json`` are read from it).
+      genre: Optional genre whose lexicon is layered over the core's.
 
     Returns:
       A tuple ``(never, allow)`` where ``never`` merges ``DEFAULT_NEVER`` with
-      any profile overrides (profile entries win on identical patterns) and
+      any profile overrides (later layers win on identical patterns) and
       ``allow`` is a list of regex strings exempted from hits.
     """
     merged: dict[str, str] = dict(DEFAULT_NEVER)
     allow: list[str] = []
-    lexicon_path = resolve_profile_dir(profile_dir) / "lexicon.json"
+    for lexicon_path in lexicon_paths(profile_dir, genre):
+        _merge_lexicon(lexicon_path, merged, allow)
+    return list(merged.items()), allow
+
+
+def _merge_lexicon(
+    lexicon_path: pathlib.Path, merged: dict[str, str], allow: list[str]
+) -> None:
+    """Merges one lexicon file's Never entries and allow patterns in place."""
     if lexicon_path.is_file():
         try:
             with lexicon_path.open(encoding="utf-8") as handle:
@@ -167,7 +195,6 @@ def load_lexicon(
             for pattern in data.get("allow") or []:
                 if isinstance(pattern, str) and pattern:
                     allow.append(pattern)
-    return list(merged.items()), allow
 
 
 def _is_allowed(phrase: str, allow: Sequence[str]) -> bool:
@@ -178,6 +205,7 @@ def _is_allowed(phrase: str, allow: Sequence[str]) -> bool:
 def hits(
     path: pathlib.Path,
     profile_dir: pathlib.Path | None = None,
+    genre: str | None = None,
 ) -> tuple[list[_Hit], dict[str, int]]:
     """Finds every lexicon hit in one file and tallies its dashes and questions.
 
@@ -187,6 +215,7 @@ def hits(
     Args:
       path: The file to scan.
       profile_dir: Optional profile directory for ``lexicon.json`` overrides.
+      genre: Optional genre whose lexicon applies over the core's.
 
     Returns:
       A tuple ``(found, tallies)``: each hit as ``(line number, "mannered" or
@@ -198,12 +227,17 @@ def hits(
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return [], {}
-    never, allow = load_lexicon(profile_dir)
+    never, allow = load_lexicon(profile_dir, genre)
     found: list[_Hit] = []
     tallies = {name: 0 for name, _ in TALLY}
+    fence = ""
     for lineno, line in enumerate(text.splitlines(), 1):
         stripped = line.lstrip()
-        if stripped.startswith(">") or stripped.startswith("%"):
+        marker = re.match(r"(`{3,}|~{3,})", stripped)
+        if marker and (not fence or stripped.rstrip() == fence):
+            fence = "" if fence else marker.group(1)
+            continue
+        if fence or stripped.startswith(">") or stripped.startswith("%"):
             continue
         for kind, lexicon in (("mannered", MANNERED), ("never", never)):
             flags = re.IGNORECASE if kind == "mannered" else 0
@@ -220,11 +254,12 @@ def hits(
 
 def _parse_args(
     argv: Sequence[str],
-) -> tuple[bool, bool, pathlib.Path | None, list[pathlib.Path]]:
+) -> tuple[bool, bool, pathlib.Path | None, str | None, list[pathlib.Path]]:
     """Parses CLI flags and file paths without mutating argv."""
     count = False
     quiet = False
     profile_dir: pathlib.Path | None = None
+    genre: str | None = None
     files: list[pathlib.Path] = []
     index = 0
     while index < len(argv):
@@ -238,12 +273,17 @@ def _parse_args(
             index += 1
         elif arg.startswith("--profile-dir="):
             profile_dir = pathlib.Path(arg.split("=", 1)[1])
+        elif arg == "--genre" and index + 1 < len(argv):
+            genre = argv[index + 1]
+            index += 1
+        elif arg.startswith("--genre="):
+            genre = arg.split("=", 1)[1]
         elif arg.startswith("--"):
             raise ValueError(f"unknown option: {arg}")
         else:
             files.append(pathlib.Path(arg))
         index += 1
-    return count, quiet, profile_dir, files
+    return count, quiet, profile_dir, genre, files
 
 
 def main(argv: Sequence[str]) -> int:
@@ -257,7 +297,7 @@ def main(argv: Sequence[str]) -> int:
       usage; 0 otherwise.
     """
     try:
-        count, quiet, profile_dir, files = _parse_args(argv)
+        count, quiet, profile_dir, genre, files = _parse_args(argv)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
@@ -266,7 +306,7 @@ def main(argv: Sequence[str]) -> int:
         return 2
     total = 0
     for path in files:
-        found, tallies = hits(path, profile_dir=profile_dir)
+        found, tallies = hits(path, profile_dir=profile_dir, genre=genre)
         total += len(found)
         text = path.read_text(encoding="utf-8", errors="replace")
         words = max(1, len(re.findall(r"[A-Za-z]+", text)))
