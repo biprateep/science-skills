@@ -37,3 +37,24 @@ jobs:
           ruff format --check --config skills/code-style/assets/ruff.toml skills/cite-check/evals/score.py skills/cite-check/evals/grade.py
           ruff check --config skills/code-style/assets/ruff.toml skills/cite-check/evals/score.py skills/cite-check/evals/grade.py
           mypy --config-file skills/code-style/assets/mypy.ini skills/cite-check/evals/score.py skills/cite-check/evals/grade.py
+
+  slides-animated-engine:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: skills/slides-animated
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install MathJax and reveal.js (pinned by package-lock.json)
+        run: npm ci --no-audit --no-fund
+      - name: Test the motion engine against manim's recorded outputs
+        run: npm test
+      - name: Check the template decks' scene code
+        run: |
+          python3 scripts/new_deck.py /tmp/dark --title "CI" --vendor-from node_modules
+          python3 scripts/new_deck.py /tmp/light --theme light --title "CI" --vendor-from node_modules
+          python3 scripts/check_scenes.py /tmp/dark
+          python3 scripts/check_scenes.py /tmp/light

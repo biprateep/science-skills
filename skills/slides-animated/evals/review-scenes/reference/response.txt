@@ -1,0 +1,13 @@
+{
+  "A": [],
+  "B": [
+    "missing-await",
+    "sync-tex",
+    "timer"
+  ],
+  "C": [
+    "raw-color",
+    "sync-scene",
+    "unknown-scene"
+  ]
+}

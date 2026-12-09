@@ -15,9 +15,11 @@ Code**, **OpenAI Codex**, **Google Antigravity** and other harnesses. The two
 that ship an MCP toolbox (`co-scientist`, `cite-check`) carry a *Harness
 Adapter* — a capability map at the top of the skill that the agent resolves to
 its own tools at runtime, with a CLI fallback that runs the same code. The
-others (`code-style`, `co-writer`, `jupytext`, `plot-style`, `slides-style`)
-need only file access and a shell with Python 3 (`code-style` runs its
-checks through [uv](https://docs.astral.sh/uv/)). The methodologies are conceptual and adapt
+others (`code-style`, `co-writer`, `jupytext`, `plot-style`, `slides-style`,
+`slides-animated`) need only file access and a shell with Python 3
+(`code-style` runs its checks through [uv](https://docs.astral.sh/uv/);
+`slides-animated` decks run in any browser, and its render-and-check script
+uses uv with Playwright's Chromium). The methodologies are conceptual and adapt
 to further frameworks by adding a column to a map.
 
 ## Evaluation
@@ -162,7 +164,7 @@ codex mcp list | grep -E 'co-scientist|cite-check'    # enabled
 ```
 
 In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/co-writer`,
-`/code-style`, `/jupytext`, `/plot-style` and `/slides-style` should appear; in Codex they are
+`/code-style`, `/jupytext`, `/plot-style`, `/slides-style` and `/slides-animated` should appear; in Codex they are
 listed to the agent and can be named in a prompt (`$co-scientist`, …); in
 Antigravity the skills show up in the skills menu.
 
@@ -430,6 +432,29 @@ features:
 - **Native math**: Unicode math in Latin Modern Math, and outline SVGs from
   LaTeX for stacked equations (`scripts/latex_to_svg.py`).
 
+### Slides Animated (`skills/slides-animated`)
+The second pathway for talks: a deck that tells its story in 3Blue1Brown-style
+animation, built as a reveal.js web deck instead of the host's native slides.
+Key features:
+- **manim, ported**: a bundled JavaScript engine (`assets/motion/`) that ports
+  3b1b's manimgl (MIT): its Bézier point lists and path alignment, rate
+  functions, `Write`, `ShowCreation`, `Transform`, `TransformMatchingTex`,
+  `FadeIn`, `FlashAround`, `ValueTracker` and updaters, `Axes` and graphs,
+  camera moves, all with manim's defaults, drawn as SVG.
+- **Verified against manim itself**: fixtures recorded from real manimgl
+  (`npm test`), and a pixel comparison of static and mid-animation frames in
+  which everything but TeX agrees to antialiasing.
+- **Equations from MathJax**: one SVG path per glyph in New Computer Modern,
+  sized and centred like manim's `Tex`, with parts selected by their TeX or a
+  `\class{}` tag.
+- **Clicks are steps**: each `await s.next()` becomes a reveal.js fragment;
+  forward plays the step live, back and jumps rebuild its end state exactly.
+- **Two looks**: 3b1b's dark one, or the house look of `slides-style`, from
+  the same scene code.
+- **Offline and checked**: `scripts/new_deck.py` vendors pinned, hash-checked
+  reveal.js, MathJax and fonts into the deck; `scripts/render_deck.py` renders
+  every step to PNG and PDF and reports layout and playback problems.
+
 ## Acknowledgments and Sources
 
 This project was built by drawing inspiration and structural methodologies from several excellent open-source projects and documentation guidelines:
@@ -441,5 +466,6 @@ This project was built by drawing inspiration and structural methodologies from 
 - **[lout33/writing-style-skill](https://github.com/lout33/writing-style-skill)**: The packaging of `co-writer` — a thin `SKILL.md` over a profile in `references/`, and the "return only the rewritten text" output discipline — follows this skill.
 - **[Artificial Corner, "Voice"](https://artificialcorner.com/p/voice)** and **[AI Blew My Mind, "Claude Skills: AI that writes like you"](https://aiblewmymind.substack.com/p/claude-skills-ai-write-like-you)**: `co-writer`'s interview instrument (push back on vague answers, reject the aspirational and the generic, grade rules HARD / STRONG / LIGHT, weight rejections over preferences) and its extraction-first method with a size cap on the profile come from these two write-ups.
 - **[biprateep/conceptual_intro_to_deep_learning](https://github.com/biprateep/conceptual_intro_to_deep_learning)** (`.claude/skills`): the book-writing skills there supplied `co-writer`'s cold read, its trim protocol (measure first, two classes of cut, scaffolding never cut, the author rules on each), the tested route for profile changes, and the ported `check_fixed.py` and `check_mannered.py`.
+- **[3b1b/manim](https://github.com/3b1b/manim)** (manimgl, © 3Blue1Brown LLC, MIT): `slides-animated`'s engine is a JavaScript port of its mobjects, animations and rate functions, tested against its own output; **[3b1b/videos](https://github.com/3b1b/videos)** (CC BY-NC-SA 4.0) supplied the usage counts behind its animation standards, with no code copied. Decks run on **[reveal.js](https://revealjs.com)** (MIT) and **[MathJax](https://www.mathjax.org)** (Apache 2.0).
 - **[Google Python Style Guide](https://google.github.io/styleguide/pyguide.html)** and its **[pylintrc](https://google.github.io/styleguide/pylintrc)** (© Google, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)): `code-style` restates the guide's rules in its own words and maps them, and the pylintrc's checks, onto ruff, mypy and uv.
 - **[cheyanneshariat/OverCite](https://github.com/cheyanneshariat/OverCite)** and **[biprateep/zerovibes](https://github.com/biprateep/zerovibes)**: `cite-check`'s registry search with official ADS export, and its tiered title-search verifier, grew from these.

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "skill": "slides-animated",
+  "cases": [
+    {
+      "id": "review-scenes",
+      "description": "Starter coverage: static review of three animated decks' scene code against the authoring rules: one clean light-theme deck, one with unawaited plays, a synchronous Tex and a timer, one with a missing scene, a non-async scene and a raw colour; not rendering, layout or animation judgement.",
+      "prompt": "review-scenes/prompt.md",
+      "inputs": "review-scenes/input",
+      "reference": "review-scenes/reference",
+      "capabilities": [
+        "filesystem"
+      ],
+      "tags": [
+        "starter",
+        "offline"
+      ],
+      "timeout_s": 180,
+      "checks": [
+        {
+          "id": "a",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/A",
+          "expected": []
+        },
+        {
+          "id": "b",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/B",
+          "expected": [
+            "missing-await",
+            "sync-tex",
+            "timer"
+          ]
+        },
+        {
+          "id": "c",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/C",
+          "expected": [
+            "raw-color",
+            "sync-scene",
+            "unknown-scene"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -40,3 +40,4 @@ skills/co-writer/eval/runs/
 /.eval-runs/
 /evals/runners.local.json
 /evals/baselines.local/
+node_modules/
