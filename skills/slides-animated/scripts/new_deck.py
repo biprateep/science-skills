@@ -11,8 +11,10 @@ reveal.js 6.0.2, MathJax 4.1.3 with its New Computer Modern font, and
 Noto Sans for the light theme. Those come from the npm registry, are
 checked against pinned sha512 hashes and cached in
 ~/.cache/slides-animated; --vendor-from copies them from a node_modules
-directory instead. Name, affiliation and email default to the
-slides-style profile when that skill sits beside this one.
+directory instead. Name, affiliation and email default to the private
+profile's slides/profile.json ($SCIENCE_SKILLS_PROFILE, default
+~/.science-skills/profile; see slides-style's references/profile.md), and
+to bracketed placeholders when there is none.
 
 Standard library only. Serve the deck over HTTP (ES modules do not load
 from file://): python -m http.server --directory OUT_DIR.
@@ -24,6 +26,7 @@ import hashlib
 import html
 import io
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -32,7 +35,11 @@ import urllib.request
 
 SKILL = pathlib.Path(__file__).resolve().parents[1]
 ASSETS = SKILL / "assets"
-PROFILE = SKILL.parent / "slides-style" / "assets" / "profile.json"
+PLACEHOLDERS = {
+    "name": "[Name]",
+    "affiliation": "[Affiliation]",
+    "email": "[email]",
+}
 CACHE = pathlib.Path.home() / ".cache" / "slides-animated"
 
 # name: (tarball URL, sha512 integrity, [(path in package, path in vendor/)])
@@ -166,11 +173,23 @@ def vendor_from_node_modules(vendor: pathlib.Path, root: pathlib.Path) -> None:
                 shutil.copy2(src, dest)
 
 
+def profile_file() -> pathlib.Path:
+    """Returns where the private slides profile would be."""
+    root = os.environ.get("SCIENCE_SKILLS_PROFILE", "").strip()
+    base = (
+        pathlib.Path(root).expanduser()
+        if root
+        else pathlib.Path.home() / ".science-skills" / "profile"
+    )
+    return base / "slides" / "profile.json"
+
+
 def profile_defaults() -> dict[str, str]:
-    """Name, affiliation and email from the slides-style profile, if any."""
-    if not PROFILE.exists():
+    """Name, affiliation and email from the private profile, if any."""
+    path = profile_file()
+    if not path.is_file():
         return {}
-    profile = json.loads(PROFILE.read_text())
+    profile = json.loads(path.read_text(encoding="utf-8"))
     return {
         "name": profile.get("name", ""),
         "affiliation": profile.get("affiliation", ""),
@@ -203,8 +222,8 @@ def main() -> None:
         sys.exit(f"{out} is not empty (use --force to overwrite)")
     defaults = profile_defaults()
     person = {
-        key: getattr(args, key) or defaults.get(key, "")
-        for key in ("name", "affiliation", "email")
+        key: getattr(args, key) or defaults.get(key) or placeholder
+        for key, placeholder in PLACEHOLDERS.items()
     }
 
     out.mkdir(parents=True, exist_ok=True)

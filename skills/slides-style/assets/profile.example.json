@@ -1,0 +1,19 @@
+{
+  "name": "Ada Example",
+  "name_line": "Ada Example",
+  "email": "ada@example.org",
+  "website": "https://example.org",
+  "affiliation": "Example University",
+  "title_logos": [],
+  "funder_logos": [],
+  "fellowship": "",
+  "closing": [
+    "Thanks for your attention!",
+    "Questions?"
+  ],
+  "claude_slides_template": {
+    "url": null,
+    "backup": "claude-slides-template/",
+    "assets": {}
+  }
+}

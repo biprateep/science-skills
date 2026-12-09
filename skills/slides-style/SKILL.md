@@ -19,7 +19,7 @@ description: >-
   3b1b's), for posters, or for the figures themselves (plot-style).
 license: MIT
 metadata:
-  version: "0.4.0"
+  version: "0.5.0"
 ---
 
 # Slides Style: the Figure Is the Slide
@@ -32,8 +32,15 @@ third to a half of the slide and runs nearly to the edges; two to five short
 labels sit around it with thin arrows; one bold phrase says what to take
 away; a small credit line says where the figure came from. Bullets, cards,
 icons and paragraphs are almost absent. Everything below makes that idea
-concrete and checkable, down to the pixel. The evidence, deck by deck, is in
-[references/evidence.md](references/evidence.md).
+concrete and checkable, down to the pixel. The evidence, deck by deck,
+lives with the author's private profile (`slides/evidence.md`), not in this
+public skill.
+
+**Public skill, private profile.** The rules below are public and are the
+default style. Who gives the talk (name line, email, affiliation, logos,
+headshots, hero images, the template deck) is the author's, kept in a
+private profile outside this repository: run `python3 scripts/profile.py`
+first ([references/profile.md](references/profile.md)).
 
 All geometry is on the **1920 × 1080 px canvas** (144 px per inch; 1 pt =
 2 px).
@@ -46,8 +53,10 @@ All geometry is on the **1920 × 1080 px canvas** (144 px per inch; 1 pt =
 Build the deck in the host's own slide format, never as a PowerPoint file.
 In Claude (claude.ai, Claude Code, Cowork) that is a **Claude Slides
 artifact**, and every new deck starts as a copy of the author's template
-deck (`claude_slides_template.url` in `assets/profile.json`): copy it,
-replace its bracketed placeholders, duplicate its slides for the talk.
+deck (`claude_slides_template.url` in the profile that
+`scripts/profile.py` finds), or, when the profile has none, of the
+template's files (`template_backup`): copy it, replace its bracketed
+placeholders, duplicate its slides for the talk.
 Never start from a blank canvas, and do not ask which format to use.
 PowerPoint, PDF and Google Slides come from the host's own export.
 </HARD-RULE>
@@ -190,7 +199,7 @@ is not the author's own. The figure covers a third to a half of the slide.
   time is comparable to 1 hour on Keck+DEIMOS!". It goes beside or under
   the figure, bold or with a bold key phrase.
 - **Credits** ("Image courtesy: Sloan Digital Sky Survey (adapted)") go on
-  the credit line; citations ("Dey et al. 2022, arXiv:2112.03939") go next
+  the credit line; citations ("Author et al. 2022, arXiv:YYMM.NNNNN") go next
   to the figure or on the credit line, linked to arXiv or ADS. Every cited
   work must be real (cite-check).
 
@@ -330,11 +339,11 @@ holds the six marked ✓.
 | 11 | Summary + closing | ✓ `summary` | last of the talk |
 | 12 | Backup | ✓ `extra`, then content slides | after the summary |
 
-The title slide carries the name line "Biprateep Dey | বিপ্রতীপ দে", the
-email, the affiliation logos and a hero image on the right. The summary
-ends with the closing formula: "Thanks for your attention! / Have
-questions, comments or want to collaborate? / Contact: <email>". Both come
-from the profile ([references/profile.md](references/profile.md)).
+The title slide carries the profile's name line, the email, the
+affiliation logos and a hero image on the right. The summary ends with the
+profile's closing formula and "Contact: <email>". Both come from the
+profile ([references/profile.md](references/profile.md)); with no private
+profile they stay as bracketed placeholders for the author.
 
 **Slides stand alone.** The author assembles long decks by reusing slides
 from earlier talks, so no slide may depend on the one before it for its
@@ -350,11 +359,14 @@ meaning, apart from a build sequence.
    1.5-2 minutes per slide for a live talk.
 2. **Figures first.** Gather or make every figure before writing a slide.
    A slide that has no figure is a statement slide or does not exist.
-3. **Copy the template and fill it**, as "Starting a Deck from the
+3. **Find the profile** with `python3 scripts/profile.py`: the template,
+   the identity and the assets folder come from it. With `source:
+   example`, say so once and leave the personal placeholders bracketed.
+4. **Copy the template and fill it**, as "Starting a Deck from the
    Template" in [references/claude-slides.md](references/claude-slides.md)
    says; the type's own procedure governs the calls.
-4. **Run the alignment pass** and fix what it finds (above).
-5. **Report** which slides you made, the deck's alignment score, what
+5. **Run the alignment pass** and fix what it finds (above).
+6. **Report** which slides you made, the deck's alignment score, what
    needs the user's assets (a missing headshot, a figure you could not
    find), and any rule you broke on purpose.
 
@@ -426,15 +438,14 @@ Stop and fix if you catch any of these:
 
 | Path | Contents |
 |---|---|
-| `assets/profile.json` | the committed text profile: name line, email, closing formula, logo keys, the template deck's link and asset ids |
-| `assets/claude-slides-template/` | a backup of the template deck's files (`project/deck.json`, `project/slides/*.html`) |
+| `assets/profile.example.json` | the placeholder profile, used when no private profile is installed, and the shape a private `slides/profile.json` takes |
+| `assets/claude-slides-template/` | the template deck's files (`project/deck.json`, `project/slides/*.html`) with every personal detail a bracketed placeholder |
+| `scripts/profile.py` | finds the profile: the private `slides/` folder, or the example |
 | `scripts/check_deck.py` | the house-rule check and the alignment pass, on a deck's files (standard library only) |
 | `scripts/latex_to_svg.py` | outline SVG of display math (needs `latex` and `dvisvgm`) |
 | `references/claude-slides.md` | starting from the template, faces, chrome, sizes, content, equations, builds |
 | `references/slide-types.md` | a recipe per slide type, in canvas px |
-| `references/profile.md` | the profile, the template and the local assets folder |
-| `references/evidence.md` | what the eleven decks show, and the lessons from two Claude-made decks |
+| `references/profile.md` | the private profile: where it is, its fields, its assets folder, the template |
 
-Derived from the author's decks of 2021-2026 (defense, photo-z overview,
-Cal-PIT, DESI, stream search, AI-strophysics and others), measured from their
-XML; see `references/evidence.md`.
+Derived from eleven of the author's decks of 2021-2026, measured from their
+XML; the deck-by-deck evidence is in the private profile.

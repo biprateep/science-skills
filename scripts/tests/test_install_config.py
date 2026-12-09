@@ -309,6 +309,9 @@ def test_shell_skill_install_and_uninstall(tmp_path: pathlib.Path) -> None:
     env = dict(
         os.environ, **{key: str(value) for key, value in targets.items()}
     )
+    env.pop("CO_WRITER_PROFILE_DIR", None)
+    env["CO_WRITER_HOME"] = str(tmp_path / "co-writer")
+    env["SCIENCE_SKILLS_PROFILE"] = str(tmp_path / "profile")
     script = SOURCE.parent / "install.sh"
     for extra in ([], ["--uninstall"]):
         result = subprocess.run(

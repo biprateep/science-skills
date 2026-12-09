@@ -143,6 +143,11 @@ DRAFT_AGENT = 0.9
 # ---------------------------------------------------------------------------
 
 
+# The folder that holds co-writer's layers inside a profile shared with other
+# skills (one folder per skill: co-writer/, slides/, ...).
+SHARED_PROFILE_FOLDER = "co-writer"
+
+
 def store_home() -> pathlib.Path:
     """Returns the store root, creating it if needed."""
     home = pathlib.Path(
@@ -508,7 +513,9 @@ def profile_dir(create: bool = False) -> pathlib.Path:
     """Returns the active personal profile directory.
 
     Resolution order: ``$CO_WRITER_PROFILE_DIR`` if set and non-empty, else
-    ``<store_home>/profile``.
+    ``<store_home>/profile``. When that directory is a shared profile for
+    several skills (it holds a ``co-writer/`` folder, as the author's private
+    science-skills-profile repository does), the profile is that folder.
 
     Args:
         create: Whether to create the directory if it does not yet exist.
@@ -522,9 +529,20 @@ def profile_dir(create: bool = False) -> pathlib.Path:
         if override
         else store_home() / "profile"
     )
+    if (target / SHARED_PROFILE_FOLDER).is_dir():
+        target = target / SHARED_PROFILE_FOLDER
     if create:
         target.mkdir(parents=True, exist_ok=True)
     return target
+
+
+def is_linked(path: pathlib.Path) -> bool:
+    """Whether ``path`` reaches its directory through a symlink.
+
+    True for a symlinked profile and for the ``co-writer/`` folder of a
+    symlinked shared profile.
+    """
+    return path.exists() and path.resolve() != path.absolute()
 
 
 def is_legacy_profile() -> bool:
@@ -3681,7 +3699,7 @@ def command_profile(args: argparse.Namespace) -> int:
     info: dict[str, Any] = {
         "profile_dir": str(pdir),
         "resolved_dir": str(pdir.resolve()) if pdir.exists() else "",
-        "linked": pdir.is_symlink(),
+        "linked": is_linked(pdir),
         "legacy_layout": legacy,
         "layers": layers,
     }
@@ -3851,7 +3869,7 @@ def command_status(args: argparse.Namespace) -> int:
     state = _read_json(store_home() / "state.json", {})
     print(f"store: {store_home()}")
     pdir = profile_dir()
-    note = f" -> {pdir.resolve()}" if pdir.is_symlink() else ""
+    note = f" -> {pdir.resolve()}" if is_linked(pdir) else ""
     layout = " (version-1 flat layout)" if is_legacy_profile() else ""
     print(f"profile: {pdir}{note}{layout}; core v{layer_version(None)}")
     print(f"last harvest: {state.get('last_harvest', 'never')}")

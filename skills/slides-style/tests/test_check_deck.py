@@ -210,7 +210,7 @@ def test_house_exceptions_pass(tmp_path):
     )
     cover = (
         '<p style="position:absolute; left:144px; top:718px; width:400px; '
-        "font-family:'Noto Sans Bengali'; font-size:48px\">বিপ্রতীপ দে</p>"
+        "font-family:'Noto Sans Bengali'; font-size:48px\">উদাহরণ</p>"
     )
     findings, _ = checker.check(_deck(tmp_path, {"cover": cover, "acks": acks}))
     assert not _codes(findings, "ERROR")
