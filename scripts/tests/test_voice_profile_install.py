@@ -9,6 +9,11 @@ import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 INSTALL_SH = REPO_ROOT / "scripts" / "install.sh"
+ISOLATED_VARIABLES = (
+    "CO_WRITER_HOME",
+    "CO_WRITER_PROFILE_DIR",
+    "SCIENCE_SKILLS_PROFILE",
+)
 
 
 def _isolated_env(tmp_path: pathlib.Path) -> dict[str, str]:
@@ -18,10 +23,11 @@ def _isolated_env(tmp_path: pathlib.Path) -> dict[str, str]:
     env = {
         key: val
         for key, val in os.environ.items()
-        if key not in ("CO_WRITER_HOME", "CO_WRITER_PROFILE_DIR")
+        if key not in ISOLATED_VARIABLES
     }
     env.update(
         {
+            "SCIENCE_SKILLS_PROFILE": str(tmp_path / "science-skills-profile"),
             "CLAUDE_CONFIG_DIR": str(tmp_path / "claude"),
             "GEMINI_CONFIG_DIR": str(tmp_path / "gemini"),
             "CODEX_HOME": str(tmp_path / "codex"),
@@ -261,3 +267,103 @@ def test_reinstall_auto_syncs_symlinked_git_repo_and_respects_dirty_tree(
     assert "1.2.0-local" in (local_clone / "voice-profile.md").read_text(
         encoding="utf-8"
     )
+
+
+def _init_shared_profile_repo(repo: pathlib.Path) -> None:
+    """Initializes a git repository laid out as a shared, per-skill profile."""
+    _init_git_voice_repo(repo)
+    git = ["git", "-C", str(repo)]
+    (repo / "co-writer" / "core").mkdir(parents=True)
+    (repo / "co-writer" / "core" / "voice-profile.md").write_text(
+        "# Core\n**Version:** 0.5.0\n", encoding="utf-8"
+    )
+    (repo / "slides").mkdir()
+    (repo / "slides" / "profile.json").write_text(
+        '{"name": "Ada Example"}\n', encoding="utf-8"
+    )
+    subprocess.run([*git, "rm", "-q", "voice-profile.md"], check=True)
+    subprocess.run([*git, "add", "co-writer", "slides"], check=True)
+    subprocess.run([*git, "commit", "-m", "per-skill folders"], check=True)
+
+
+def test_install_clones_shared_profile_for_every_skill(
+    tmp_path: pathlib.Path,
+) -> None:
+    """--profile clones to the shared location; co-writer reads its folder."""
+    env = _isolated_env(tmp_path)
+    origin = tmp_path / "profile-origin"
+    _init_shared_profile_repo(origin)
+
+    res = _run_install(["--profile", f"file://{origin}"], env)
+    assert res.returncode == 0, res.stdout + res.stderr
+    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    assert (shared / ".git").is_dir()
+    assert (shared / "slides" / "profile.json").is_file()
+    store_profile = pathlib.Path(env["CO_WRITER_HOME"]) / "profile"
+    assert store_profile.is_symlink()
+    assert store_profile.resolve() == shared.resolve()
+    assert "0.5.0" in res.stdout
+
+    # A rerun finds the shared profile and syncs it in place.
+    again = _run_install([], env)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert f"configured: {shared}" in again.stdout
+
+
+def test_reinstall_moves_old_clone_to_shared_location(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A clone an older install made in co-writer's store becomes shared."""
+    env = _isolated_env(tmp_path)
+    origin = tmp_path / "profile-origin"
+    _init_shared_profile_repo(origin)
+    store_profile = pathlib.Path(env["CO_WRITER_HOME"]) / "profile"
+    store_profile.parent.mkdir(parents=True)
+    subprocess.run(
+        ["git", "clone", "-q", f"file://{origin}", str(store_profile)],
+        check=True,
+    )
+
+    dry = _run_install(["--dry-run"], env)
+    assert dry.returncode == 0, dry.stdout + dry.stderr
+    assert "would make" in dry.stdout
+    assert not store_profile.is_symlink()
+
+    res = _run_install([], env)
+    assert res.returncode == 0, res.stdout + res.stderr
+    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    assert (shared / ".git").is_dir()
+    assert store_profile.is_symlink()
+    assert store_profile.resolve() == shared.resolve()
+    assert "0.5.0" in res.stdout
+
+
+def test_slides_only_install_links_profile_without_co_writer(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The slides skills alone still get the shared profile."""
+    env = _isolated_env(tmp_path)
+    local = tmp_path / "local-profile"
+    _init_shared_profile_repo(local)
+    res = subprocess.run(
+        [
+            "bash",
+            str(INSTALL_SH),
+            "--skill",
+            "slides-style",
+            "--skip-mcp",
+            "--profile",
+            str(local),
+        ],
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    assert shared.is_symlink()
+    assert shared.resolve() == local.resolve()
+    assert not (pathlib.Path(env["CO_WRITER_HOME"]) / "profile").exists()

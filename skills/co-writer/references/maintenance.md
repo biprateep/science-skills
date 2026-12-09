@@ -30,7 +30,12 @@ Personal voice data never lives in `science-skills`. It lives in the active
 profile directory, as `core/` and `genres/<genre>/`, resolved in order:
 
 1. `$CO_WRITER_PROFILE_DIR` (if set and non-empty),
-2. `$CO_WRITER_HOME/profile/` (default `~/.co-writer/profile/`).
+2. `$CO_WRITER_HOME/profile/` (default `~/.co-writer/profile/`),
+
+and, when the directory found is a private profile shared by several skills
+(one folder per skill), its `co-writer/` folder. `scripts/install.sh
+--profile <dir|git-url>` clones or links such a profile at
+`~/.science-skills/profile/` and points `~/.co-writer/profile/` at it.
 
 Run `python3 <skill>/scripts/cowriter.py profile` to inspect the layers and
 their versions, and `cowriter.py profile --genre G --render` for the one file

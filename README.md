@@ -89,17 +89,24 @@ The script does five things, and skips whatever this machine does not have:
    `--skip-keys` skips them explicitly. Enter or change keys later with
    `bash skills/cite-check/mcp/setup_mcp.sh --keys`.
 
-4. **Sets up the `co-writer` voice profile** (a core plus one overlay per
-   genre; when `co-writer` is installed) outside this repository at
-   `~/.co-writer/profile/` (or
-   `$CO_WRITER_PROFILE_DIR`). Interactively, press Enter to start with a blank
-   `v0.0.0` starter profile that learns from your edits, or enter a local path
-   or private git repo URL (and optional branch) to connect an existing voice
-   repository. Pass `--voice-profile <dir|git-url>` (and optionally
-   `--voice-branch <branch>`) to configure it non-interactively. On reinstall,
-   a git-backed voice profile (cloned or symlinked) is automatically
-   fast-forwarded to the latest upstream commit when the working tree is clean;
-   existing profiles are never deleted on uninstall.
+4. **Sets up your private profile** (when `co-writer`, `slides-style` or
+   `slides-animated` is installed). The skills here are general purpose;
+   what is yours lives outside this repository, in one private git
+   repository with a folder per skill: `co-writer/` (your voice: a core plus
+   one overlay per genre) and `slides/` (your name line, email, affiliation,
+   logos, headshots, hero images and template deck). It is cloned or linked
+   at `~/.science-skills/profile/` (or `$SCIENCE_SKILLS_PROFILE`), and
+   co-writer's `~/.co-writer/profile/` points at it. Interactively, enter a
+   local path or private git repo URL (and optional branch), or press Enter
+   to go without one: co-writer then starts a blank `v0.0.0` voice that
+   learns from your edits, and the slides skills leave your details as
+   placeholders. Pass `--profile <dir|git-url>` (and optionally
+   `--profile-branch <branch>`) to configure it non-interactively
+   (`--voice-profile` and `--voice-branch` still work). A profile an older
+   install cloned into `~/.co-writer/profile/` moves to the shared place once
+   it has per-skill folders. On reinstall, a git-backed profile (cloned or
+   symlinked) is fast-forwarded to the latest upstream commit when the
+   working tree is clean; profiles are never deleted on uninstall.
 
 5. **Checks the tools the skills run** — [uv](https://docs.astral.sh/uv/)
    (`code-style` formats, lints and type-checks through it; the toolboxes also
@@ -110,10 +117,11 @@ The script does five things, and skips whatever this machine does not have:
 No skill file is copied — every harness reads this working tree, so a `git pull`
 publishes skill edits immediately, with no reinstall. The script is idempotent,
 never touches unrelated skills, MCP servers or config entries, and understands
-`--skill NAME`, `--voice-profile PATH|URL`, `--voice-branch BRANCH`,
+`--skill NAME`, `--profile PATH|URL`, `--profile-branch BRANCH`,
 `--dry-run`, `--skip-mcp`, `--skip-keys` and `--help`. Set `CLAUDE_CONFIG_DIR`,
-`GEMINI_CONFIG_DIR`, `CODEX_HOME`, `AGENTS_SKILLS_DIR`, `CO_WRITER_HOME` or
-`CO_WRITER_PROFILE_DIR` to target a non-default install location.
+`GEMINI_CONFIG_DIR`, `CODEX_HOME`, `AGENTS_SKILLS_DIR`, `CO_WRITER_HOME`,
+`CO_WRITER_PROFILE_DIR` or `SCIENCE_SKILLS_PROFILE` to target a non-default
+install location.
 
 To undo all of it — symlinks, config entries, MCP registrations and the
 toolbox venvs — run the matching uninstaller, which takes the same flags
@@ -305,8 +313,9 @@ agent's draft or a collaborator's section — preserving the information and
 changing only how it is said, across the author's genres: papers, tutorials
 and software docs, blog posts, research grants, books and academic job
 applications. No personal writing samples ship in this repository; each
-user's voice profile lives privately outside the repo in
-`~/.co-writer/profile/` (or `$CO_WRITER_PROFILE_DIR`). Key features:
+user's voice profile lives privately outside the repo, in the `co-writer/`
+folder of their private profile (`~/.co-writer/profile/`, or
+`$CO_WRITER_PROFILE_DIR`). Key features:
 - **One voice, layered by genre**: a `core/` profile holds what is the
   author's everywhere (claim ladder, spelling, Never words, words that stay)
   and `genres/<genre>/` overlays hold each genre's own rules, registers and
@@ -422,7 +431,10 @@ the figure code in real AASTeX (AJ/ApJ) manuscripts. Key features:
 
 ### Slides Style (`skills/slides-style`)
 Enforces the author's presentation style on every deck, measured from the XML of
-eleven of their talks (2021-2026), with lessons from two Claude-made decks. Key
+eleven of their talks (2021-2026), with lessons from two Claude-made decks. The
+style is public and is the default; who gives the talk (name, affiliation,
+logos, headshots, the template deck) comes from the `slides/` folder of the
+user's private profile, with placeholders when there is none. Key
 features:
 - **The figure is the slide**: one figure covering a third to a half of the
   slide, a few short labels with thin arrows into it, one bold takeaway, a

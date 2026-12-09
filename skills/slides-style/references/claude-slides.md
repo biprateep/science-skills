@@ -12,9 +12,10 @@ Conversion: 1 in = 144 px, 1 pt = 2 px.
 ## Starting a Deck from the Template
 
 Every new deck is a copy of the author's template deck, never a blank one.
-`assets/profile.json` holds its link (`claude_slides_template.url`) and the
-ids of its six assets (`claude_slides_template.assets`: five logos and the
-Latin Modern Math font). Its slides, in order:
+The profile (`python3 scripts/profile.py`, `references/profile.md`) holds
+its link (`claude_slides_template.url`) and the ids of its assets
+(`claude_slides_template.assets`: the logos and the Latin Modern Math
+font). Its slides, in order:
 
 | Id | Slide | Placeholders to fill |
 |---|---|---|
@@ -37,8 +38,15 @@ Latin Modern Math font). Its slides, in order:
 3. **Read the template's files** in one call: `{action: "read", url:
    <template url>, paths: ["project/deck.json", "project/slides/cover.html",
    …]}`, one path per id in its `order`. If the template cannot be read,
-   use the copy in `assets/claude-slides-template/` (same files, same
+   use the copy at the profile's `template_backup` (same files, same
    asset ids).
+
+   **No template deck** (the profile has no `url`, or the profile is the
+   example): skip step 2; read the files from `template_backup`, upload the
+   profile's logos from its assets folder and the Latin Modern Math font
+   (`latinmodern-math.otf`, from the GUST Latin Modern fonts), and put
+   their upload urls where the template has a bracketed logo `<img>` or
+   the font's `/_blob/` url.
 4. **Write the new deck's files** under one fresh folder in the scratchpad,
    with the file-writing tool:
    - `project/deck.json`: the template's, with the talk's `title`,
@@ -61,9 +69,9 @@ Latin Modern Math font). Its slides, in order:
 
 **Changing the template itself**: edit the template deck (in its page, or
 through the type's revising procedure on its link), then copy its files
-into `assets/claude-slides-template/` and update the asset ids in
-`assets/profile.json` if its assets changed, so the backup stays the same
-deck.
+into the private profile's `slides/claude-slides-template/` and update the
+asset ids in its `profile.json` if its assets changed, so the backup stays
+the same deck.
 
 ## Faces
 

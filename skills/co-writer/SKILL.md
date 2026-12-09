@@ -23,7 +23,7 @@ description: >-
   yet — for emails or referee reports.
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Co-Writer: The Author's Voice, Genre by Genre
@@ -50,7 +50,9 @@ section.
 The author's personal voice data lives **outside this repository**, in the
 active profile directory (`$CO_WRITER_PROFILE_DIR`, or
 `$CO_WRITER_HOME/profile/`, default `~/.co-writer/profile/`), as `core/` and
-`genres/<genre>/`. Run `python3 <skill>/scripts/cowriter.py profile` to see
+`genres/<genre>/`. When that directory is a private profile shared with
+other skills (it has a `co-writer/` folder beside `slides/` and others), the
+profile is its `co-writer/` folder. Run `python3 <skill>/scripts/cowriter.py profile` to see
 the layers and their versions. If no profile exists yet, run
 `cowriter.py init` once to create `0.0.0` starter layers from
 `references/templates/` (or `cowriter.py init --link <private-repo>` to

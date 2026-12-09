@@ -17,9 +17,10 @@ No slide number.
   phrase (`<b>Cosmic Cartography:</b> Photometric Redshifts for …`) or
   colour one keyword `#1973eb` (`… with <span style="color:#1973eb">Error-Aware</span> Machine Learning`),
   never both.
-- **Dash** at (156, 698), then the name line at 48 px, top 718: "Biprateep
-  Dey |" in Noto Sans and "বিপ্রতীপ দে" in Noto Sans Bengali, side by
-  side.
+- **Dash** at (156, 698), then the profile's `name_line` at 48 px, top
+  718, in Noto Sans. A name also written in a second script sits beside
+  it as its own `<p>` in the matching Noto face (Noto Sans Bengali,
+  Devanagari, …), 14 px apart: "Name |" then the second script.
 - **Under it, 36 px**: an optional "with …" / "on behalf of the DESI
   Collaboration" line at top 800, then the email at top 856, green and
   underlined.

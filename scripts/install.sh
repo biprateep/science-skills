@@ -5,8 +5,8 @@
 #   bash scripts/install.sh              # install / refresh everything
 #   bash scripts/install.sh --skill cite-check  # one skill and its MCP
 #   bash scripts/install.sh --skill cite-check --skill co-writer  # selected skills
-#   bash scripts/install.sh --voice-profile /path/or/git-url [--voice-branch BR]
-#                                        # link or clone a private co-writer voice repo
+#   bash scripts/install.sh --profile /path/or/git-url [--profile-branch BR]
+#                                        # link or clone your private profile repo
 #   bash scripts/install.sh --uninstall --skill cite-check  # remove one skill
 #   bash scripts/install.sh --uninstall  # remove what this script created
 #   bash scripts/install.sh --dry-run    # show what would change, touch nothing
@@ -41,14 +41,18 @@
 # questions are skipped; --skip-keys skips them explicitly. Enter or change
 # keys later with:  bash skills/cite-check/mcp/setup_mcp.sh --keys
 #
-# Step 3 configures co-writer's private voice profile (when co-writer is
-# installed): links a local voice repo or clones a private git repo into
-# ~/.co-writer/profile/ (with --voice-profile / --voice-branch or an
-# interactive prompt), or initializes a clean v0.0.0 starter profile that
-# grows from edits. On reinstall, a git-backed voice profile (cloned or
-# symlinked) is automatically fast-forwarded to the latest upstream commit
-# when the working tree is clean. Existing profiles are never deleted on
-# uninstall.
+# Step 3 configures the private profile: the author-specific half of the
+# skills (co-writer's voice in co-writer/, slides' identity and assets in
+# slides/), kept outside this public repo. It links a local profile repo or
+# clones a private git repo to ~/.science-skills/profile/ (with --profile /
+# --profile-branch, or an interactive prompt) and points co-writer's
+# ~/.co-writer/profile at it; with no private repo, co-writer starts a clean
+# v0.0.0 voice that grows from edits and the slides skills use their public
+# defaults. A profile an older install cloned into ~/.co-writer/profile moves
+# to ~/.science-skills/profile once it holds per-skill folders. On reinstall,
+# a git-backed profile (cloned or symlinked) is fast-forwarded to the latest
+# upstream commit when the working tree is clean. --voice-profile and
+# --voice-branch remain as aliases. Profiles are never deleted on uninstall.
 #
 # Step 4 checks the command-line tools the skills run: uv (code-style formats,
 # lints and type-checks through it, and the toolboxes build faster with it)
@@ -67,7 +71,8 @@
 # Overrides: CLAUDE_CONFIG_DIR (default ~/.claude), GEMINI_CONFIG_DIR
 # (default ~/.gemini/config), CODEX_HOME (default ~/.codex),
 # AGENTS_SKILLS_DIR (default ~/.agents/skills, where Codex finds user skills),
-# CO_WRITER_HOME (default ~/.co-writer) and CO_WRITER_PROFILE_DIR.
+# CO_WRITER_HOME (default ~/.co-writer), CO_WRITER_PROFILE_DIR and
+# SCIENCE_SKILLS_PROFILE (default ~/.science-skills/profile).
 # Set any of them to a path to target a custom install.
 # ==============================================================================
 set -euo pipefail
@@ -98,30 +103,30 @@ while [ "$#" -gt 0 ]; do
         --skip-mcp)   SKIP_MCP=1 ;;
         --skip-keys)  SKIP_KEYS=1 ;;
         --purge-keys) PURGE_KEYS=1 ;;
-        --voice-profile)
+        --profile|--voice-profile)
             if [ "$#" -eq 0 ] || [ -z "$1" ] || [[ "$1" == --* ]]; then
-                echo "--voice-profile requires a local directory or git URL" >&2
+                echo "--profile requires a local directory or git URL" >&2
                 exit 1
             fi
             VOICE_PROFILE="$1"
             shift ;;
-        --voice-profile=*)
-            VOICE_PROFILE="${arg#--voice-profile=}"
+        --profile=*|--voice-profile=*)
+            VOICE_PROFILE="${arg#*=}"
             if [ -z "$VOICE_PROFILE" ]; then
-                echo "--voice-profile requires a local directory or git URL" >&2
+                echo "--profile requires a local directory or git URL" >&2
                 exit 1
             fi ;;
-        --voice-branch)
+        --profile-branch|--voice-branch)
             if [ "$#" -eq 0 ] || [ -z "$1" ] || [[ "$1" == --* ]]; then
-                echo "--voice-branch requires a branch name" >&2
+                echo "--profile-branch requires a branch name" >&2
                 exit 1
             fi
             VOICE_BRANCH="$1"
             shift ;;
-        --voice-branch=*)
-            VOICE_BRANCH="${arg#--voice-branch=}"
+        --profile-branch=*|--voice-branch=*)
+            VOICE_BRANCH="${arg#*=}"
             if [ -z "$VOICE_BRANCH" ]; then
-                echo "--voice-branch requires a branch name" >&2
+                echo "--profile-branch requires a branch name" >&2
                 exit 1
             fi ;;
         --skill)
@@ -276,7 +281,7 @@ elif [ "${#MCP_SCRIPTS[@]}" -gt 0 ]; then
 fi
 
 # ==============================================================================
-# Co-Writer voice profile — lives outside science-skills in ~/.co-writer/profile
+# Private profile — lives outside science-skills in ~/.science-skills/profile
 # ==============================================================================
 COWRITER_SELECTED=0
 for name in "${SKILLS[@]}"; do
@@ -412,29 +417,100 @@ sync_git_voice_profile() {
     fi
 }
 
-configure_voice_profile() {
+is_shared_profile() {
+    # A profile shared by several skills keeps one folder per skill.
+    [ -d "$1/co-writer" ] || [ -d "$1/slides" ]
+}
+
+has_voice_profile() {
+    [ -f "$1/core/voice-profile.md" ] || [ -f "$1/voice-profile.md" ] \
+        || [ -f "$1/co-writer/core/voice-profile.md" ]
+}
+
+real_dir() {
+    (cd "$1" 2>/dev/null && pwd -P)
+}
+
+link_cowriter_to() {
+    # Points co-writer's store profile at a directory, unless it already is.
+    local dest="$1"
+    local store_profile="$2"
+    [ "$COWRITER_SELECTED" = 1 ] && [ -f "$COWRITER_SCRIPT" ] || return 0
+    if [ -e "$store_profile" ] \
+            && [ "$(real_dir "$store_profile")" = "$(real_dir "$dest")" ]; then
+        return 0
+    fi
+    if [ -e "$store_profile" ] && [ ! -L "$store_profile" ]; then
+        echo "    note: $store_profile is a separate co-writer profile; left as is" >&2
+        return 0
+    fi
+    python3 "$COWRITER_SCRIPT" init --link "$dest" | sed 's/^/    /'
+}
+
+adopt_shared_profile() {
+    # Moves a shared profile that an older install cloned into co-writer's
+    # store to the shared location every skill reads, and links it back.
+    local store_profile="$1"
+    if [ -e "$SHARED_PROFILE" ] || [ -L "$SHARED_PROFILE" ] \
+            || ! is_shared_profile "$store_profile"; then
+        return 0
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+        echo "    [dry-run] would make $SHARED_PROFILE the shared profile (from $store_profile)"
+        return 0
+    fi
+    mkdir -p "$(dirname "$SHARED_PROFILE")"
+    if [ -L "$store_profile" ]; then
+        ln -s "$(real_dir "$store_profile")" "$SHARED_PROFILE"
+        echo "    shared: $SHARED_PROFILE -> $(real_dir "$store_profile")"
+    else
+        mv "$store_profile" "$SHARED_PROFILE"
+        echo "    moved: $store_profile -> $SHARED_PROFILE (shared by every skill)"
+        link_cowriter_to "$SHARED_PROFILE" "$store_profile"
+    fi
+}
+
+configure_profile() {
     local store="${CO_WRITER_HOME:-$HOME/.co-writer}"
-    local target="${CO_WRITER_PROFILE_DIR:-$store/profile}"
+    local store_profile="$store/profile"
+    local target="${CO_WRITER_PROFILE_DIR:-$store_profile}"
     local source="$VOICE_PROFILE"
     local branch="$VOICE_BRANCH"
 
     echo ""
-    echo "-- Co-Writer voice profile"
+    echo "-- Private profile (co-writer's voice; slides' identity and assets)"
     if [ "$MODE" = uninstall ]; then
-        echo "    kept at $target (personal voice data is never deleted on uninstall)"
+        echo "    kept at $SHARED_PROFILE and $target (personal data is never deleted on uninstall)"
         return
     fi
 
-    if [ -z "$source" ] && { [ -f "$target/core/voice-profile.md" ] \
-            || [ -f "$target/voice-profile.md" ]; }; then
+    if [ -z "$source" ] && [ -d "$SHARED_PROFILE" ]; then
+        if [ -L "$SHARED_PROFILE" ]; then
+            echo "    configured: $SHARED_PROFILE -> $(readlink "$SHARED_PROFILE")"
+        else
+            echo "    configured: $SHARED_PROFILE"
+        fi
+        sync_git_voice_profile "$SHARED_PROFILE" "$branch"
+        if [ "$DRY_RUN" != 1 ] && [ -z "${CO_WRITER_PROFILE_DIR:-}" ] \
+                && [ ! -e "$store_profile" ] && [ ! -L "$store_profile" ] \
+                && is_shared_profile "$SHARED_PROFILE"; then
+            link_cowriter_to "$SHARED_PROFILE" "$store_profile"
+        fi
+        if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
+        echo "    (to switch repos: bash scripts/install.sh --profile <dir|git-url>)"
+        return
+    fi
+
+    if [ -z "$source" ] && has_voice_profile "$target"; then
         if [ -L "$target" ]; then
             echo "    configured: $target -> $(readlink "$target")"
         else
             echo "    configured: $target"
         fi
         sync_git_voice_profile "$target" "$branch"
-        show_voice_profile
-        echo "    (to switch repos: bash scripts/install.sh --voice-profile <dir|git-url>)"
+        if [ "$target" = "$store_profile" ]; then adopt_shared_profile "$target"; fi
+        if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
+        echo "    (to switch repos: bash scripts/install.sh --profile <dir|git-url>)"
         return
     fi
 
@@ -442,29 +518,31 @@ configure_voice_profile() {
         if [ -n "$source" ]; then
             if is_git_url "$source"; then
                 local existing_origin=""
-                if [ -e "$target/.git" ] \
-                        && git -C "$target" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-                    existing_origin="$(git -C "$target" remote get-url origin 2>/dev/null || true)"
+                if [ -e "$SHARED_PROFILE/.git" ] \
+                        && git -C "$SHARED_PROFILE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                    existing_origin="$(git -C "$SHARED_PROFILE" remote get-url origin 2>/dev/null || true)"
                 fi
                 if [ -n "$existing_origin" ] \
                         && [ "$(normalize_git_url "$existing_origin")" = "$(normalize_git_url "$source")" ]; then
-                    sync_git_voice_profile "$target" "$branch"
+                    sync_git_voice_profile "$SHARED_PROFILE" "$branch"
                 else
-                    echo "    [dry-run] would clone $source${branch:+ (branch $branch)} to $target"
+                    echo "    [dry-run] would clone $source${branch:+ (branch $branch)} to $SHARED_PROFILE"
                 fi
             else
-                echo "    [dry-run] would link $target -> $(expand_tilde "$source")"
+                echo "    [dry-run] would link $SHARED_PROFILE -> $(expand_tilde "$source")"
             fi
-        else
+        elif [ "$COWRITER_SELECTED" = 1 ]; then
             echo "    [dry-run] would initialize starter voice profile (v0.0.0) at $target"
             echo "    [dry-run] (or prompt interactively for a local path / private git repo URL)"
+        else
+            echo "    [dry-run] no private profile; the skills would use their public defaults"
         fi
         return
     fi
 
     if [ -z "$source" ] && [ -t 0 ]; then
-        echo "    Personal voice profiles live outside this repo at: $target"
-        echo "    Press Enter to start with a blank v0.0.0 starter profile (learns from your edits),"
+        echo "    Personal data lives outside this repo, in a private profile at: $SHARED_PROFILE"
+        echo "    Press Enter to skip (co-writer starts a blank v0.0.0 voice that learns from your edits),"
         printf '    or enter a local path / private git repo URL: '
         ask_tty -r source || source=""
         if [ -n "$source" ] && is_git_url "$source" && [ -z "$branch" ]; then
@@ -474,10 +552,16 @@ configure_voice_profile() {
     fi
 
     if [ -z "$source" ]; then
+        if [ "$COWRITER_SELECTED" != 1 ]; then
+            echo "    none: the skills use their public defaults"
+            echo "    Connect a private profile later with:"
+            echo "      bash scripts/install.sh --profile <path-or-git-url>"
+            return
+        fi
         if python3 "$COWRITER_SCRIPT" init | sed 's/^/    /'; then
             echo "    location: $target"
-            echo "    Connect a private voice repo later with:"
-            echo "      bash scripts/install.sh --voice-profile <path-or-git-url>"
+            echo "    Connect a private profile later with:"
+            echo "      bash scripts/install.sh --profile <path-or-git-url>"
             echo "    or: python3 $COWRITER_SCRIPT init --link <local-voice-repo>"
         else
             VOICE_FAILED=1
@@ -486,53 +570,87 @@ configure_voice_profile() {
     fi
 
     if is_git_url "$source"; then
-        if [ -e "$target" ] || [ -L "$target" ]; then
+        if [ -e "$SHARED_PROFILE" ] || [ -L "$SHARED_PROFILE" ]; then
             local existing_origin=""
-            if [ -e "$target/.git" ] \
-                    && git -C "$target" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-                existing_origin="$(git -C "$target" remote get-url origin 2>/dev/null || true)"
+            if [ -e "$SHARED_PROFILE/.git" ] \
+                    && git -C "$SHARED_PROFILE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                existing_origin="$(git -C "$SHARED_PROFILE" remote get-url origin 2>/dev/null || true)"
             fi
             if [ -n "$existing_origin" ] \
                     && [ "$(normalize_git_url "$existing_origin")" = "$(normalize_git_url "$source")" ]; then
-                echo "    configured: $target ($existing_origin)"
-                sync_git_voice_profile "$target" "$branch"
-                show_voice_profile
+                echo "    configured: $SHARED_PROFILE ($existing_origin)"
+                sync_git_voice_profile "$SHARED_PROFILE" "$branch"
+                link_cowriter_to "$SHARED_PROFILE" "$store_profile"
+                if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
                 return
             fi
-            echo "    error: $target already exists; move or remove it before cloning $source" >&2
+            echo "    error: $SHARED_PROFILE already exists; move or remove it before cloning $source" >&2
             VOICE_FAILED=1
             return
         fi
-        mkdir -p "$(dirname "$target")"
+        if [ -e "$store_profile" ] && [ ! -L "$store_profile" ] \
+                && [ -z "${CO_WRITER_PROFILE_DIR:-}" ]; then
+            echo "    error: $store_profile already exists; move or remove it before cloning $source" >&2
+            VOICE_FAILED=1
+            return
+        fi
+        mkdir -p "$(dirname "$SHARED_PROFILE")"
         local clone_args=(clone)
         [ -n "$branch" ] && clone_args+=(--branch "$branch")
-        clone_args+=("$source" "$target")
+        clone_args+=("$source" "$SHARED_PROFILE")
         if git "${clone_args[@]}"; then
-            echo "    cloned: $source -> $target"
-            show_voice_profile
+            echo "    cloned: $source -> $SHARED_PROFILE"
+            link_cowriter_to "$SHARED_PROFILE" "$store_profile"
+            if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
         else
             VOICE_FAILED=1
         fi
     else
         source="$(expand_tilde "$source")"
-        if [ -n "${CO_WRITER_PROFILE_DIR:-}" ]; then
-            echo "    CO_WRITER_PROFILE_DIR is set to $CO_WRITER_PROFILE_DIR; linking default $store/profile"
-        fi
-        if python3 "$COWRITER_SCRIPT" init --link "$source" | sed 's/^/    /'; then
-            sync_git_voice_profile "$target" "$branch"
-            show_voice_profile
-        else
+        if [ ! -d "$source" ]; then
+            echo "    error: $source is not a directory" >&2
             VOICE_FAILED=1
+            return
         fi
+        if [ -e "$SHARED_PROFILE" ] && [ ! -L "$SHARED_PROFILE" ]; then
+            echo "    error: $SHARED_PROFILE already exists; move or remove it before linking $source" >&2
+            VOICE_FAILED=1
+            return
+        fi
+        mkdir -p "$(dirname "$SHARED_PROFILE")"
+        ln -sfn "$(real_dir "$source")" "$SHARED_PROFILE"
+        echo "    linked: $SHARED_PROFILE -> $(real_dir "$source")"
+        if [ "$COWRITER_SELECTED" = 1 ]; then
+            if [ -n "${CO_WRITER_PROFILE_DIR:-}" ]; then
+                echo "    CO_WRITER_PROFILE_DIR is set to $CO_WRITER_PROFILE_DIR; linking default $store_profile"
+            fi
+            if python3 "$COWRITER_SCRIPT" init --link "$source" | sed 's/^/    /'; then
+                :
+            else
+                VOICE_FAILED=1
+                return
+            fi
+        fi
+        sync_git_voice_profile "$SHARED_PROFILE" "$branch"
+        if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
     fi
 }
 
-if [ "$COWRITER_SELECTED" = 1 ] && [ -f "$COWRITER_SCRIPT" ]; then
-    configure_voice_profile
+SHARED_PROFILE="$(expand_tilde "${SCIENCE_SKILLS_PROFILE:-$HOME/.science-skills/profile}")"
+[ -f "$COWRITER_SCRIPT" ] || COWRITER_SELECTED=0
+PROFILE_SELECTED="$COWRITER_SELECTED"
+for name in "${SKILLS[@]}"; do
+    case "$name" in
+        slides-style|slides-animated)
+            [ -d "$SKILLS_DIR/$name" ] && PROFILE_SELECTED=1 ;;
+    esac
+done
+if [ "$PROFILE_SELECTED" = 1 ]; then
+    configure_profile
 elif [ -n "$VOICE_PROFILE" ] && [ "$MODE" = install ]; then
     echo ""
-    echo "-- Co-Writer voice profile"
-    echo "    skipped: co-writer is not among the selected skills (${SKILLS[*]})"
+    echo "-- Private profile"
+    echo "    skipped: no selected skill reads it (${SKILLS[*]})"
 fi
 
 # ==============================================================================
@@ -617,7 +735,7 @@ if [ "${#MCP_FAILED[@]}" -gt 0 ]; then
 fi
 
 if [ "$VOICE_FAILED" = 1 ]; then
-    echo "Co-Writer voice profile setup did not finish; see above." >&2
+    echo "Private profile setup did not finish; see above." >&2
     exit 1
 fi
 

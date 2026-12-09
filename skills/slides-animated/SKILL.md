@@ -16,7 +16,7 @@ description: >-
   rendering videos, or for the figures themselves (plot-style).
 license: MIT
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Slides Animated: The Story Moves
@@ -58,7 +58,10 @@ not a style to imitate by hand.
    ```
    `--theme light` gives the house look (white, Noto Sans, title and blue
    dash, slide numbers) of `slides-style`. Name, affiliation and email come
-   from the slides-style profile. The script fetches the pinned reveal.js,
+   from the author's private profile (`slides/profile.json`, found as
+   slides-style's `references/profile.md` describes), or stay as bracketed
+   placeholders when none is installed; `--name`, `--affiliation` and
+   `--email` override them. The script fetches the pinned reveal.js,
    MathJax and font files once (sha512-checked) into `talk/vendor/`, so
    the deck then runs with no network.
 3. **Write the scenes** in `talk/scenes.js`, one exported async function

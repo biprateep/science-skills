@@ -149,7 +149,10 @@ def installation(tmp_path: pathlib.Path) -> Installation:
         XDG_CONFIG_HOME=str(tmp_path / "config"),
         PATH=str(binary) + os.pathsep + os.environ["PATH"],
         SELECTIVE_TEST_LOG=str(log),
+        CO_WRITER_HOME=str(tmp_path / "co-writer"),
+        SCIENCE_SKILLS_PROFILE=str(tmp_path / "profile"),
     )
+    environment.pop("CO_WRITER_PROFILE_DIR", None)
     return Installation(tmp_path, clone, environment, targets, log)
 
 

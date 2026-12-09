@@ -132,6 +132,41 @@ def test_link_private_voice_repo(tmp_path: pathlib.Path) -> None:
     assert layers["paper"]["version"] == "9.0.0"
 
 
+def test_shared_profile_reads_its_co_writer_folder(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A profile shared by several skills keeps co-writer's in co-writer/."""
+    store = tmp_path / "store"
+    shared = tmp_path / "science-skills-profile"
+    (shared / "co-writer" / "core").mkdir(parents=True)
+    (shared / "co-writer" / "genres" / "paper").mkdir(parents=True)
+    (shared / "slides").mkdir()
+    (shared / "co-writer" / "core" / "voice-profile.md").write_text(
+        "# Core\n**Version:** 0.5.0\n", encoding="utf-8"
+    )
+    (shared / "co-writer" / "genres" / "paper" / "voice-profile.md").write_text(
+        "# Voice\n**Version:** 1.4.0\n", encoding="utf-8"
+    )
+    env = _clean_env(store)
+
+    res = _run_cowriter(["init", "--link", str(shared)], env)
+    assert res.returncode == 0, res.stderr
+    prof = _run_cowriter(["profile", "--json"], env)
+    assert prof.returncode == 0, prof.stderr
+    info = json.loads(prof.stdout)
+    assert info["linked"] is True
+    assert info["profile_dir"] == str(store / "profile" / "co-writer")
+    assert info["layers"]["core"]["version"] == "0.5.0"
+    assert info["layers"]["paper"]["version"] == "1.4.0"
+
+    # The override may name the shared root too.
+    env_override = dict(env, CO_WRITER_PROFILE_DIR=str(shared))
+    prof_override = _run_cowriter(["profile", "--json"], env_override)
+    assert prof_override.returncode == 0, prof_override.stderr
+    layers = json.loads(prof_override.stdout)["layers"]
+    assert layers["paper"]["version"] == "1.4.0"
+
+
 def test_check_mannered_profile_lexicon(tmp_path: pathlib.Path) -> None:
     """Profile lexicon adds personal Never rules and allow-list exemptions."""
     mannered = _load_module("check_mannered_test", MANNERED_PATH)
