@@ -1,0 +1,65 @@
+/* motion.css: the slide canvas and the two themes.
+ *
+ * Every slide is a fixed 1920 x 1080 canvas; reveal.js scales it to the
+ * screen. The scene's SVG stage fills the slide beneath any HTML on it.
+ * One scene unit is 135 px; the scene's origin is the slide's centre.
+ */
+
+.reveal .slides { text-align: left; }
+.reveal .slides > section,
+.reveal .slides > section > section {
+  width: 1920px;
+  height: 1080px;
+  padding: 0;
+  margin: 0;
+}
+
+.motion-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  z-index: 0;
+  overflow: visible;
+}
+
+.reveal .slides section > :not(.motion-stage) { position: absolute; z-index: 1; margin: 0; }
+.reveal .slides section > .motion-step { visibility: hidden; width: 0; height: 0; }
+
+/* ---- dark: 3Blue1Brown ---------------------------------------------------
+ * Black ground; text belongs in the scene (Tex / TexText) so it can be
+ * written, transformed and matched like any other mobject.
+ */
+[data-theme="dark"] body,
+[data-theme="dark"] .reveal-viewport { background: #000000; }
+[data-theme="dark"] .reveal { color: #FFFFFF; font-family: "Latin Modern Roman", "CMU Serif", Georgia, serif; }
+
+/* ---- light: the house look (slides-style) --------------------------------
+ * White ground, Noto Sans, the title top-left with the blue dash under it,
+ * a small slide number bottom-right. Geometry in px from slides-style.
+ */
+@font-face { font-family: "Noto Sans"; font-weight: 400; font-style: normal; src: url("../vendor/fonts/noto-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Noto Sans"; font-weight: 700; font-style: normal; src: url("../vendor/fonts/noto-sans-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Noto Sans"; font-weight: 400; font-style: italic; src: url("../vendor/fonts/noto-sans-latin-400-italic.woff2") format("woff2"); }
+
+[data-theme="light"] body,
+[data-theme="light"] .reveal-viewport { background: #FFFFFF; }
+[data-theme="light"] .reveal { color: #000000; font-family: "Noto Sans", Arial, sans-serif; }
+
+.reveal .slide-title {
+  left: 144px; top: 48px; width: 1632px;
+  font-family: inherit; font-size: 80px; font-weight: 400; line-height: 1.1;
+  text-transform: none; letter-spacing: normal; color: inherit;
+}
+.reveal .title-dash { left: 156px; top: 156px; width: 154px; height: 12px; background: #1973EB; }
+.reveal .slide-number-house {
+  left: 1702px; top: 1000px; width: 114px;
+  font-size: 24px; line-height: 1.3; text-align: right;
+}
+.reveal .label { font-size: 48px; line-height: 1.3; }
+.reveal .label-small { font-size: 40px; line-height: 1.3; }
+.reveal .credit { left: 144px; top: 1000px; width: 1200px; font-size: 24px; line-height: 1.3; }
+.reveal .statement { left: 144px; top: 380px; width: 1632px; font-size: 80px; line-height: 1.2; }
+.reveal a { color: #1AC16E; text-decoration: underline; }
+.reveal .warn { color: #C00000; }

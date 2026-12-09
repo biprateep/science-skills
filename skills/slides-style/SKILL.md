@@ -14,11 +14,12 @@ description: >-
   DEFAULT for every deck, talk or slide made for the user. Use whenever
   making, editing, restyling, aligning or reviewing slides, and when the
   user mentions: slides, deck, talk, presentation, defense, Claude Slides,
-  title slide, alignment, or "slides-style". NOT for posters or for the
-  figures themselves (plot-style).
+  title slide, alignment, or "slides-style". NOT for animated,
+  3Blue1Brown-style decks (slides-animated builds those, in this look or
+  3b1b's), for posters, or for the figures themselves (plot-style).
 license: MIT
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # Slides Style: the Figure Is the Slide
@@ -71,6 +72,19 @@ rule here.
 
 **Not** for posters, for the figures themselves (plot-style draws them; this
 skill places them), or for documents and reports.
+
+### Two pathways
+
+| Pathway | Skill | When |
+|---|---|---|
+| **Regular** | this one: the host's native deck | most talks: a figure per slide, a few labels, builds as duplicated slides |
+| **Animated** | `slides-animated`: a reveal.js web deck with 3Blue1Brown-style SVG animation | the user asks for animation, a 3b1b / manim style, or the argument is a process (a derivation, a mechanism, a quantity changing) |
+
+The animated pathway's light theme is this look (white, Noto Sans, the
+title and blue dash, slide numbers, red emphasis), so its HTML follows the
+rules below; the motion inside its scenes follows `slides-animated`. When a
+user asks for "slides" with no hint of animation, this skill is the
+default.
 
 ### Where this overrides generic slide guidance
 

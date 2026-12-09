@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Gauss&#x27;s Law &amp; Its Uses</title>
+  <link rel="stylesheet" href="vendor/reveal/reset.css">
+  <link rel="stylesheet" href="vendor/reveal/reveal.css">
+  <link rel="stylesheet" href="motion/motion.css">
+  <script>
+    // MathJax 4, SVG output with one path per glyph, all files local.
+    window.MathJax = {
+      loader: { load: ["[tex]/html"], paths: { mathjax: "vendor/mathjax", "mathjax-newcm": "vendor/mathjax-newcm-font" } },
+      startup: { typeset: false },
+      tex: { packages: { "[+]": ["html"] } },
+      svg: { fontCache: "none" },
+      // Formulas here are drawn as shapes, not read as math: no speech,
+      // enrichment or menu (the menu's own settings would turn them on).
+      options: {
+        enableMenu: false, enableEnrichment: false, enableSpeech: false, enableBraille: false,
+        enableExplorer: false,
+        menuOptions: { settings: { enrich: false, speech: false, braille: false, assistiveMml: false, collapsible: false } },
+      },
+    };
+  </script>
+  <script src="vendor/mathjax/tex-svg.js"></script>
+  <script src="vendor/reveal/reveal.js"></script>
+</head>
+<body>
+  <div class="reveal">
+    <div class="slides">
+      <section id="cover" data-no-number>
+        <h1 style="left:144px; bottom:398px; width:994px; font-size:88px; font-weight:400; line-height:1.1"><b>[Lead Phrase]:</b> Gauss&#x27;s Law &amp; Its Uses</h1>
+        <div style="left:156px; top:698px; width:154px; height:12px; background:#1973EB"></div>
+        <p style="left:144px; top:718px; width:994px; font-size:48px; line-height:1.3">Ada Example</p>
+        <p style="left:144px; top:800px; width:994px; font-size:36px; line-height:1.3">Example University</p>
+        <p style="left:144px; top:856px; width:994px; font-size:36px; line-height:1.3"><a href="mailto:ada@example.org">ada@example.org</a></p>
+        <!-- Logos: add <img src="assets/..."> at top 948px, height 66px, as in slides-style's cover. -->
+      </section>
+      <section data-scene="equation">
+        <h2 class="slide-title">[Title in Title Case, One Line]</h2>
+        <div class="title-dash"></div>
+      </section>
+      <section data-scene="graph">
+        <h2 class="slide-title">[Title in Title Case, One Line]</h2>
+        <div class="title-dash"></div>
+      </section>
+      <section id="summary">
+        <h2 class="slide-title">Summary</h2>
+        <div class="title-dash"></div>
+        <p class="label" style="left:144px; top:300px; width:1632px"><b>[Key phrase]</b> [and what to take away]</p>
+      </section>
+    </div>
+  </div>
+  <script type="module" src="deck.js"></script>
+</body>
+</html>
