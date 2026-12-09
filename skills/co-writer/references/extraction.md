@@ -1,15 +1,27 @@
 # Voice extraction — the deep read
 
-A prompt for an agent that reads the author's finished papers and reports what
-it observes. The output feeds `voice-profile.md` in the active profile
-directory (`~/.co-writer/profile/`, or `$CO_WRITER_PROFILE_DIR`); it is not
-the profile. The extractor **describes**; the profile **decides**.
+A prompt for an agent that reads the author's finished documents **of one
+genre** (papers, tutorials, grants, …) and reports what it observes. The
+output feeds that genre's overlay, `genres/<genre>/voice-profile.md` in the
+active profile directory (`~/.co-writer/profile/`, or
+`$CO_WRITER_PROFILE_DIR`); it is not the profile. The extractor
+**describes**; the profile **decides**. The dimensions below were written
+for papers; for another genre, read each through that genre (for a tutorial,
+"section moves" are how a notebook opens, steps through code and closes;
+for a grant, how aims, significance and approach are built), and say which
+dimensions do not apply. Patterns that match what the core or another
+genre's overlay already says are reported as such: they are candidates for
+the core, which only the author can rule on.
 
 ## Inputs
 
-Prose files produced by `scripts/extract_prose.py` — one per paper, with
-section headings kept, inline math kept, citations rendered as `[cite]` /
-`[Author et al.]`, display equations as `⟨display equation⟩`. Read every file
+Prose files, one per document: for LaTeX, produced by
+`scripts/extract_prose.py`, with section headings kept, inline math kept,
+citations rendered as `[cite]` / `[Author et al.]`, display equations as
+`⟨display equation⟩`; for notebooks and py:percent scripts, the markdown
+cells in order with each code cell replaced by `⟨code⟩`; for Markdown, the
+text without front matter and code blocks. Only text the author wrote:
+leave out anything an agent drafted (check the history). Read every file
 end to end before writing anything. Skimming produces adjectives; reading
 produces mechanisms.
 
@@ -64,9 +76,9 @@ produces mechanisms.
 
 ## Output format
 
-Write `extraction-report.md` in the active profile directory
-(`~/.co-writer/profile/extraction-report.md`, or `$CO_WRITER_PROFILE_DIR`)
-with one entry per finding:
+Write `extraction-report.md` in the genre's overlay directory
+(`~/.co-writer/profile/genres/<genre>/extraction-report.md`) with one entry
+per finding:
 
 ```
 ### <dimension letter>.<n> <short name>

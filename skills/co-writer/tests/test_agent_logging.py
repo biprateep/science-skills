@@ -46,9 +46,10 @@ def test_codex_log_and_session(tmp_path: pathlib.Path) -> None:
             check=False,
         )
         assert result.returncode == 0, result.stderr
-    logs = list((tmp_path / "store/papers").glob("*/log/*.md"))
+    logs = list((tmp_path / "store/documents").glob("*/log/*.md"))
     assert len(logs) == 2
     assert all("agent: codex" in path.read_text() for path in logs)
+    assert all("genre: paper" in path.read_text() for path in logs)
 
 
 @pytest.mark.parametrize("packet_status", [0, 3, 7])

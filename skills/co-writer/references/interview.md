@@ -1,15 +1,22 @@
 # Voice interview — the layer the text cannot supply
 
-Extraction (`extraction-report.md` in the active profile directory) reads what
-the author's papers do. It cannot read *why*, whether a habit is a choice,
-which of two registers is the target, or how the author positions a result.
-That is what this interview supplies. Answers go into `voice-profile.md` in the
-active profile directory (`~/.co-writer/profile/`, or `$CO_WRITER_PROFILE_DIR`)
-tagged `attested`, alongside the `measured` rules from extraction.
+Extraction (`extraction-report.md` in a genre's overlay directory) reads
+what the author's documents of that genre do. It cannot read *why*, whether
+a habit is a choice, which of two registers is the target, or how the author
+positions a result. That is what this interview supplies. Answers go into
+the layer they belong to in the active profile directory
+(`~/.co-writer/profile/`, or `$CO_WRITER_PROFILE_DIR`), tagged `attested`,
+alongside the `measured` rules from extraction: what the author says holds
+everywhere goes to `core/voice-profile.md`; what they say of one genre, to
+`genres/<genre>/voice-profile.md`. The questions below were written for
+papers; for another genre, ask their counterparts (for a tutorial: who the
+reader is, how much each cell explains, imperatives or "we"; for a grant:
+how an aim is phrased, how risk is admitted; for an application: how
+accomplishments are claimed without inflating them).
 
-Keep the author's completed interview status and Part 1 ratification table in
-the active profile directory (`<profile>/interview.md`), not in the public
-skill repository.
+Keep the author's completed interview status and Part 1 ratification table
+in the genre's directory (`<profile>/genres/<genre>/interview.md`), not in
+the public skill repository.
 
 ## How to run it
 
@@ -44,7 +51,7 @@ Adapted from the two published voice-profile methods this skill drew on.
 ## Part 1 — Ratify the extraction (≈15 minutes)
 
 Populate this table from the `DISTINCTIVE` and `UNSURE` findings in
-`<profile>/extraction-report.md` (if paper extraction has been run; otherwise
+`<profile>/genres/<genre>/extraction-report.md` (if extraction has been run; otherwise
 skip straight to Part 2 or build rules incrementally from edits). For each
 item, the author answers **keep**, **drop**, or **modify**, then grades it.
 
@@ -130,7 +137,7 @@ Ask for these verbatim; they go straight into the profile's specimens or calibra
 
 ## Output
 
-Every answer becomes either a rule in `<profile>/voice-profile.md` (with its
+Every answer becomes either a rule in the core's or the genre's `voice-profile.md` (with its
 grade and `attested` tag), an entry in the Never or keep list, a specimen, or a
 note in the profile's Rejected section recording that the author saw the
 pattern and declined it. Nothing from the interview is discarded silently.

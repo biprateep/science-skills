@@ -59,9 +59,10 @@ def test_fresh_install_initializes_starter_profile(
 
     res = _run_install([], env)
     assert res.returncode == 0, res.stdout + res.stderr
-    voice = store / "profile" / "voice-profile.md"
+    voice = store / "profile" / "core" / "voice-profile.md"
     assert voice.is_file()
     assert "**Version:** 0.0.0" in voice.read_text(encoding="utf-8")
+    assert (store / "profile" / "genres" / "tutorial" / "voice-profile.md").is_file()
     assert str(store / "profile") in res.stdout
 
     # Uninstall must keep the user's personal voice profile intact.
@@ -139,7 +140,10 @@ def test_install_clones_git_voice_profile_and_branch(
         text=True,
         check=True,
     )
-    assert "2.0.0 (personalized)" in check.stdout
+    # A version-1 (flat) voice repo is read as the paper overlay.
+    assert "v2.0.0" in check.stdout
+    assert "(personalized)" in check.stdout
+    assert "migrate-profile" in check.stdout
 
 
 def _init_git_voice_repo(

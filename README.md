@@ -87,8 +87,9 @@ The script does five things, and skips whatever this machine does not have:
    `--skip-keys` skips them explicitly. Enter or change keys later with
    `bash skills/cite-check/mcp/setup_mcp.sh --keys`.
 
-4. **Sets up the `co-writer` voice profile** (when `co-writer` is installed)
-   outside this repository at `~/.co-writer/profile/` (or
+4. **Sets up the `co-writer` voice profile** (a core plus one overlay per
+   genre; when `co-writer` is installed) outside this repository at
+   `~/.co-writer/profile/` (or
    `$CO_WRITER_PROFILE_DIR`). Interactively, press Enter to start with a blank
    `v0.0.0` starter profile that learns from your edits, or enter a local path
    or private git repo URL (and optional branch) to connect an existing voice
@@ -297,45 +298,57 @@ bibliography actually fails:
   rather than verify citations themselves (`references/integration.md`).
 
 ### Co-Writer (`skills/co-writer`)
-Writes and rewrites paper prose in the author's own voice — from rough notes,
-an agent's draft or a collaborator's section — preserving the information and
-changing only how it is said. No personal writing samples ship in this
-repository; each user's voice profile lives privately outside the repo in
+Writes and rewrites prose in the author's own voice — from rough notes, an
+agent's draft or a collaborator's section — preserving the information and
+changing only how it is said, across the author's genres: papers, tutorials
+and software docs, blog posts, research grants, books and academic job
+applications. No personal writing samples ship in this repository; each
+user's voice profile lives privately outside the repo in
 `~/.co-writer/profile/` (or `$CO_WRITER_PROFILE_DIR`). Key features:
-- **Private profile, evidence-backed**: `~/.co-writer/profile/voice-profile.md`
-  holds graded rules (`HARD` / `STRONG` / `LIGHT`), a Never list, words a de-AI
-  pass must leave alone, and verbatim specimens indexed by section function
-  (abstract, gap, methods, equation, results, limitation, close, caption).
-  Curated profile files can live in your own private git repository and be
-  linked on any machine with `cowriter.py init --link /path/to/private-voice`.
+- **One voice, layered by genre**: a `core/` profile holds what is the
+  author's everywhere (claim ladder, spelling, Never words, words that stay)
+  and `genres/<genre>/` overlays hold each genre's own rules, registers and
+  verbatim specimens, rendered into one file at write time
+  (`cowriter.py profile --genre G --render`). An overlay departs from the
+  core only through a named override. Graded rules (`HARD` / `STRONG` /
+  `LIGHT`), Never lists and specimens indexed by slot, as before. The
+  profile can live in your own private git repository, linked on any
+  machine with `cowriter.py init --link /path/to/private-voice`.
+- **Routing**: `cowriter.py route --file F` decides a file's genre from what
+  is on record, else from its suffix, path and text (`references/genres.json`),
+  and says when to ask the author instead; the answer is remembered per file.
+  New genres are one `cowriter.py init --genre <name>` away.
 - **Preservation outranks voice**: numbers survive exactly, a claim never moves
   up the profile's ladder (`proves > demonstrates > shows > indicates > is
-  consistent with > suggests`), the citation set never grows, LaTeX markup
-  passes through untouched, and flourish with no checkable content is dropped;
-  `scripts/check_fixed.py` gates all of it, and a cold read by an agent that
-  never saw the input answers the question the writer cannot — would the
-  author have written this.
-- **Usable on day 1, grows from edits (or existing papers)**: running
-  `python3 skills/co-writer/scripts/cowriter.py init` installs a clean `0.0.0`
-  starter profile (preservation rules + generic anti-AI baseline) that learns
-  gradually as you edit outputs. To jumpstart from finished papers instead,
-  extract prose (`python3 skills/co-writer/scripts/extract_prose.py
-  paper/main.tex … --out-dir prose/`), run `references/extraction.md`, and
-  answer `references/interview.md`.
-- **Improves from use**: every agent logs every rewrite through one script,
-  `scripts/cowriter.py`, into one store, `~/.co-writer/`. When the author
-  says "co-writer update", `scripts/update.sh` harvests those logs, the
-  paper's git history and the Claude Code, Codex and Antigravity transcripts
-  into pairs of what an agent delivered and what the author kept, and has an
-  agent digest the new ones into a proposal. The profile changes only when the
-  author rules on it ("co-writer review"). A fixed six-input `eval/` set scores
-  each profile version by how much the author still edits.
+  consistent with > suggests`), the citation set never grows, LaTeX markup,
+  code cells, inline code, links and roles pass through untouched, and
+  flourish with no checkable content is dropped; `scripts/check_fixed.py`
+  gates all of it (LaTeX, Markdown/MyST, notebooks, py:percent), and a cold
+  read by an agent that never saw the input answers the question the writer
+  cannot — would the author have written this.
+- **Usable on day 1, grows from edits (or finished documents)**: running
+  `python3 skills/co-writer/scripts/cowriter.py init` installs a `0.0.0`
+  starter core and one starter overlay per genre that learn as you edit
+  outputs. To jumpstart a genre from finished documents, extract their prose,
+  run `references/extraction.md` for that genre, and answer
+  `references/interview.md`. A version-1 (single, paper-only) profile is
+  moved into `genres/paper/` by `cowriter.py migrate-profile`.
+- **Improves from use, genre by genre**: every agent logs every rewrite
+  through one script, `scripts/cowriter.py`, into one store,
+  `~/.co-writer/`. When the author says "co-writer update",
+  `scripts/update.sh` harvests those logs, each document's git history and
+  the Claude Code, Codex and Antigravity transcripts, file by file in each
+  file's format, into pairs of what an agent delivered and what the author
+  kept, and has an agent digest each genre's new pairs into a proposal whose
+  candidates are scoped to the genre, the core or an override. The profile
+  changes only when the author rules on it ("co-writer review"). A fixed
+  six-input `eval/` set scores each paper-profile version by how much the
+  author still edits.
 - **Citations go through cite-check**, never through co-writer's own
   reasoning: a rewrite that touches a citing sentence is re-judged against
   the cited paper, a citation gap is filled by `search_citation` → `bib_add`,
   and a draft is finished only when cite-check's `audit` is ok. co-writer
   keeps one check of its own — the citation set never grows or moves.
-- Papers only, for now — astrophysics, physics and ML manuscripts in LaTeX.
 
 ### Code Style (`skills/code-style`)
 Every line of Python an agent writes follows the
