@@ -41,3 +41,7 @@ skills/co-writer/eval/runs/
 /evals/runners.local.json
 /evals/baselines.local/
 node_modules/
+
+# Zensical generated static site output and build cache
+/site/
+/.cache/

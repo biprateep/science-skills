@@ -2,6 +2,8 @@
 
 This repository contains a collection of AI agent skills tailored for scientific research: brainstorming, mathematical derivation, prototyping, code style, publication figures, presentation slides, citation integrity, technical peer review and paper writing.
 
+**Documentation:** Browse the [project documentation site](https://biprateep.github.io/science-skills/) (maintained via [docs/README.md](docs/README.md)).
+
 ## Note on Customization
 
 > [!WARNING]
@@ -555,6 +557,20 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   **[tomlkit](https://github.com/python-poetry/tomlkit)** (MIT): environment
   bootstrapping and comment-preserving TOML registration edits in
   `scripts/install.sh` and `scripts/install_config.py`.
+- **Documentation site & GitHub Pages deployment** (`zensical.toml`, `docs/`,
+  `.github/workflows/pages.yml`): built with
+  **[Zensical](https://zensical.org/)**
+  ([zensical/zensical](https://github.com/zensical/zensical), MIT; static site
+  generator) and
+  **[PyMdown Extensions](https://facelessuser.github.io/pymdown-extensions/)**
+  (MIT; tabbed code blocks, admonitions, syntax highlighting, and Mermaid fences),
+  and deployed via the official GitHub Pages actions
+  **[actions/configure-pages](https://github.com/actions/configure-pages)**
+  (`v5`, MIT),
+  **[actions/upload-pages-artifact](https://github.com/actions/upload-pages-artifact)**
+  (`v3`, MIT), and
+  **[actions/deploy-pages](https://github.com/actions/deploy-pages)**
+  (`v4`, MIT).
 
 ### Co-Scientist (`skills/co-scientist`)
 
