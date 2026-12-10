@@ -482,15 +482,271 @@ Key features:
 
 ## Acknowledgments and Sources
 
-This project was built by drawing inspiration and structural methodologies from several excellent open-source projects and documentation guidelines:
+This repository builds on published literature, open-source projects, technical
+standards, and empirical measurements from the author's own manuscripts and
+talks. Sources are grouped below by skill; when contributing or extending any
+skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
 
-- **[K-Dense-AI/scientific-agent-skills](https://github.com/K-Dense-AI/scientific-agent-skills)**: Our `co-scientist` skill builds upon their `scientific-brainstorming` workflow template and advanced ideation methodologies (SCAMPER, Six Thinking Hats, etc.).
-- **[obra/superpowers](https://github.com/obra/superpowers)**: The phased process flow, gating, and `<HARD-GATE>` mechanisms were inspired by their `brainstorming` skill.
-- **[Gemini CLI Skill Best Practices](https://geminicli.com/docs/cli/skills-best-practices/)**: Used to audit and structure the skill prompts for maximum LLM adherence.
-- **[Claude Agent Skills Best Practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)**: Provided guidance on using XML tags for constraints and defining explicit anti-patterns.
-- **[lout33/writing-style-skill](https://github.com/lout33/writing-style-skill)**: The packaging of `co-writer` — a thin `SKILL.md` over a profile in `references/`, and the "return only the rewritten text" output discipline — follows this skill.
-- **[Artificial Corner, "Voice"](https://artificialcorner.com/p/voice)** and **[AI Blew My Mind, "Claude Skills: AI that writes like you"](https://aiblewmymind.substack.com/p/claude-skills-ai-write-like-you)**: `co-writer`'s interview instrument (push back on vague answers, reject the aspirational and the generic, grade rules HARD / STRONG / LIGHT, weight rejections over preferences) and its extraction-first method with a size cap on the profile come from these two write-ups.
-- **[biprateep/conceptual_intro_to_deep_learning](https://github.com/biprateep/conceptual_intro_to_deep_learning)** (`.claude/skills`): the book-writing skills there supplied `co-writer`'s cold read, its trim protocol (measure first, two classes of cut, scaffolding never cut, the author rules on each), the tested route for profile changes, and the ported `check_fixed.py` and `check_mannered.py`.
-- **[3b1b/manim](https://github.com/3b1b/manim)** (manimgl, © 3Blue1Brown LLC, MIT): `slides-animated`'s engine is a JavaScript port of its mobjects, animations and rate functions, tested against its own output; **[3b1b/videos](https://github.com/3b1b/videos)** (CC BY-NC-SA 4.0) supplied the usage counts behind its animation standards, with no code copied. Decks run on **[reveal.js](https://revealjs.com)** (MIT) and **[MathJax](https://www.mathjax.org)** (Apache 2.0).
-- **[Google Python Style Guide](https://google.github.io/styleguide/pyguide.html)** and its **[pylintrc](https://google.github.io/styleguide/pylintrc)** (© Google, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)): `code-style` restates the guide's rules in its own words and maps them, and the pylintrc's checks, onto ruff, mypy and uv.
-- **[cheyanneshariat/OverCite](https://github.com/cheyanneshariat/OverCite)** and **[biprateep/zerovibes](https://github.com/biprateep/zerovibes)**: `cite-check`'s registry search with official ADS export, and its tiered title-search verifier, grew from these.
+### Repository-Wide (Skill Design, Harnesses, Evaluation & Packaging)
+
+- **[Gemini CLI Skill Best Practices](https://geminicli.com/docs/cli/skills-best-practices/)**:
+  used to audit and structure skill instructions for adherence and progressive
+  disclosure.
+- **[Claude Agent Skills Best Practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)**:
+  guidance on XML constraint tags (`<HARD-GATE>`, `<HARD-RULE>`), explicit
+  anti-patterns, and progressive disclosure.
+- **Harness & MCP specifications**:
+  [Model Context Protocol](https://modelcontextprotocol.io/) (and the official
+  Python SDK, MIT), [Claude Code skills](https://code.claude.com/docs/en/skills)
+  and [MCP docs](https://code.claude.com/docs/en/mcp),
+  [OpenAI Codex skills](https://learn.chatgpt.com/docs/build-skills) and
+  [MCP docs](https://learn.chatgpt.com/docs/extend/mcp?surface=cli), and
+  [Google Antigravity skills](https://antigravity.google/docs/skills),
+  [MCP](https://antigravity.google/docs/mcp), and
+  [headless CLI docs](https://www.antigravity.google/docs/cli/headless/) —
+  used by `scripts/install.sh`, the Harness Adapters, and `evals/`.
+- **[aliradid/citation-needed](https://github.com/aliradid/citation-needed)**
+  (MIT; reviewed at commit `8777c08` in `reviews/2026-10-20/review.md`):
+  inspired the shared behavioral evaluation architecture (`evaluation/`,
+  `evals/`), including planted-error recall, true-control false-alarm checks,
+  omitted-claim tracking, and multi-agent runner separation.
+- **IETF RFC 6901 — JSON Pointer** (P. Bryan, K. Zyp & M. Nottingham, 2013;
+  [RFC 6901](https://datatracker.ietf.org/doc/html/rfc6901)): pointer syntax
+  for `json_equals` checks in `evaluation/`.
+- **[uv](https://docs.astral.sh/uv/)** (Astral, Apache 2.0 / MIT) and
+  **[tomlkit](https://github.com/python-poetry/tomlkit)** (MIT): environment
+  bootstrapping and comment-preserving TOML registration edits in
+  `scripts/install.sh` and `scripts/install_config.py`.
+
+### Co-Scientist (`skills/co-scientist`)
+
+- **[K-Dense-AI/scientific-agent-skills](https://github.com/K-Dense-AI/scientific-agent-skills)**
+  (`skills/scientific-brainstorming`): supplied the initial scientific
+  brainstorming workflow template and ideation frameworks, refactored into
+  `references/strategy_index.md` and `references/strategies/*.md` with examples
+  adapted for physics, mathematics, statistics, and AI.
+- **[obra/superpowers](https://github.com/obra/superpowers)**
+  (`skills/brainstorming`): inspired the phased process flow, explicit
+  user-approval gating (`<HARD-GATE>`), and structured anti-patterns.
+- **Google AI Co-Scientist** — J. Gottweis, W.-H. Weng, V. Natarajan et al.
+  (2025), *"Towards an AI co-scientist"* (revised as *"Accelerating scientific
+  discovery with Co-Scientist"*),
+  [arXiv:2502.18864](https://arxiv.org/abs/2502.18864): directly inspired the
+  optional Elo hypothesis tournament protocol (`references/protocols/tournament.md`:
+  generate → pairwise scientific debate → Elo ranking → evolve → meta-review).
+- **Foundational brainstorming & ranking literature** (underlying
+  `references/strategies/` and `references/protocols/tournament.md`):
+  - **Elo rating system**: A. E. Elo (1978), *The Rating of Chessplayers, Past
+    and Present* (Arco Publishing) — deterministic pairwise rating updates
+    (`K = 32`, starting rating 1200) in `tournament.md`.
+  - **SCAMPER**: B. Eberle (1971), *SCAMPER: Games for Imagination Development*
+    (building on A. F. Osborn, 1953, *Applied Imagination*) —
+    `strategies/scamper.md`.
+  - **Six Thinking Hats & Lateral Thinking / Provocation**: E. de Bono (1985),
+    *Six Thinking Hats* (Little, Brown) and E. de Bono (1970), *Lateral
+    Thinking* — `strategies/six_thinking_hats.md` and
+    `strategies/provocation_and_random.md`.
+  - **Morphological Analysis**: F. Zwicky (1969), *Discovery, Invention,
+    Research through the Morphological Approach* (Macmillan) —
+    `strategies/morphological_analysis.md`.
+  - **TRIZ**: G. S. Altshuller (1984), *Creativity as an Exact Science: The
+    Theory of the Solution of Inventive Problems* (Gordon and Breach) —
+    `strategies/triz.md`.
+  - **Biomimicry**: J. M. Benyus (1997), *Biomimicry: Innovation Inspired by
+    Nature* (William Morrow) — adapted to physical and algorithmic analogies in
+    `strategies/biomimicry_ai.md`.
+- **Symbolic & numeric verification and literature discovery backends**:
+  - **SymPy** — A. Meurer et al. (2017), *"SymPy: symbolic computing in
+    Python"*, *PeerJ Computer Science* 3:e103,
+    [doi:10.7717/peerj-cs.103](https://doi.org/10.7717/peerj-cs.103) (BSD-3-Clause),
+    and **[mpmath](https://mpmath.org/)** (BSD-3-Clause): step-chain CAS
+    verification (`mcp/server.py`, `references/protocols/cas_verification.md`).
+  - **[arXiv API](https://info.arxiv.org/help/api/)** and **OpenAlex** —
+    J. Priem, H. Piwowar & R. Orr (2022), *"OpenAlex: A fully-open index of
+    scholarly works, authors, venues, institutions, and concepts"*,
+    [arXiv:2205.01833](https://arxiv.org/abs/2205.01833): literature discovery
+    endpoints.
+
+### Cite-Check (`skills/cite-check`)
+
+- **[cheyanneshariat/OverCite](https://github.com/cheyanneshariat/OverCite)**
+  and **[biprateep/zerovibes](https://github.com/biprateep/zerovibes)**:
+  `cite-check`'s registry search with official NASA ADS BibTeX export and its
+  tiered title-search verifier grew directly from these two projects.
+- **[color4-alt/CiteCheck](https://github.com/color4-alt/CiteCheck)** (MIT;
+  reviewed at commit `fae7888` in `reviews/2026-10-20/review.md`): informed the
+  modular engine separation (`mcp/cite_check_engine/`), advisory bibliography
+  linting categories (`lint_bib`), PDF/manuscript input adapters, and opt-in
+  Semantic Scholar / PubMed / dblp discovery adapters (while retaining stricter
+  identity and official-export gates; no matching heuristics copied).
+- **[aliradid/citation-needed](https://github.com/aliradid/citation-needed)**
+  (MIT; reviewed at commit `8777c08` in `reviews/2026-10-20/review.md`):
+  informed atomic claim decomposition (`register_claims`), explicit unchecked
+  states, prioritized verification budgets (`verification_job`), actionable
+  correction reports with annotated source copies (`correction_report`), and
+  controlled planted-error evaluation (`skills/cite-check/evals/`).
+- **Bibliographic registries, APIs & metadata standards**:
+  - **NASA ADS** — M. J. Kurtz et al. (2000), *"The NASA Astrophysics Data
+    System: Overview"*, *A&AS* 143, 41,
+    [doi:10.1051/aas:2000170](https://doi.org/10.1051/aas:2000170)
+    ([API](https://ui.adsabs.harvard.edu/)): astronomy/physics search, bibcode
+    resolution, and official BibTeX export.
+  - **Crossref & Retraction Watch** — G. Hendricks et al. (2020), *"Crossref:
+    The sustainable source of community-owned scholarly metadata"*,
+    *Quantitative Science Studies* 1(1), 414–427,
+    [doi:10.1162/qss_a_00022](https://doi.org/10.1162/qss_a_00022);
+    [Crossref registering updates](https://www.crossref.org/documentation/register-maintain-records/maintaining-your-metadata/registering-updates/)
+    and [Crossref Retraction Watch data](https://www.crossref.org/documentation/retrieve-metadata/retraction-watch/):
+    DOI resolution, BibTeX content negotiation, and directional retraction /
+    correction status (`references/publication-status.md`).
+  - **[DataCite REST API](https://api.datacite.org/)**,
+    **[arXiv API & BibTeX](https://info.arxiv.org/help/api/)**,
+    **OpenAlex** (Priem, Piwowar & Orr, 2022,
+    [arXiv:2205.01833](https://arxiv.org/abs/2205.01833)), and
+    **[INSPIRE-HEP API](https://inspirehep.net/api)**: canonical resolution,
+    cross-linking, full-text discovery, and official BibTeX exports.
+  - **[GitHub REST API](https://docs.github.com/en/rest)** and **Citation File
+    Format (`CITATION.cff`)** — S. Druskat et al. (2021), *Citation File
+    Format* v1.2.0,
+    [doi:10.5281/zenodo.5171937](https://doi.org/10.5281/zenodo.5171937):
+    software repository verification, `preferred-citation` detection, and
+    `@software` metadata extraction.
+  - **Opt-in discovery adapters** (`references/literature-sources.md`):
+    **Semantic Scholar Academic Graph** — R. M. Kinney et al. (2023), *"The
+    Semantic Scholar Open Data Platform"*,
+    [arXiv:2301.10140](https://arxiv.org/abs/2301.10140)
+    ([API docs](https://api.semanticscholar.org/api-docs/));
+    **NCBI PubMed E-utilities** — E. Sayers, *"The E-utilities In-Depth:
+    Parameters, Syntax and More"*,
+    [NCBI Bookshelf NBK25499](https://www.ncbi.nlm.nih.gov/books/NBK25499/);
+    **dblp** — M. Ley (2009), *"DBLP — Some Lessons Learned"*, *PVLDB* 2(2),
+    1493–1500, [doi:10.14778/1687553.1687577](https://doi.org/10.14778/1687553.1687577)
+    ([search API docs](https://dblp.org/faq/How+to+use+the+dblp+search+API.html)).
+  - **[BibLaTeX](https://www.ctan.org/tex-archive/macros/latex/contrib/biblatex/)**
+    and [plk/biblatex examples](https://github.com/plk/biblatex/blob/dev/bibtex/bib/biblatex/biblatex-examples.bib):
+    entry-type rules, alternative fields, and macro/inheritance semantics for
+    `lint_bib` (`references/bibliography-lint.md`).
+- **Core Python dependencies**: **[HTTPX](https://www.python-httpx.org/)**
+  (BSD-3-Clause; client lifecycle, resource limits, and proxy/TLS settings in
+  `references/acquisition-efficiency.md`), **[pypdf](https://pypdf.readthedocs.io/)**
+  (BSD-3-Clause), and **[PyYAML](https://pyyaml.org/)** (MIT).
+
+### Co-Writer (`skills/co-writer`)
+
+- **[lout33/writing-style-skill](https://github.com/lout33/writing-style-skill)**:
+  packaging pattern — a thin `SKILL.md` over a separate voice profile and the
+  "return only the rewritten text" output discipline.
+- **[Artificial Corner, "Voice"](https://artificialcorner.com/p/voice)** and
+  **[AI Blew My Mind, "Claude Skills: AI that writes like you"](https://aiblewmymind.substack.com/p/claude-skills-ai-write-like-you)**:
+  supplied the interview instrument (pushing back on vague answers, rejecting
+  aspirational and generic rules, grading rules `HARD` / `STRONG` / `LIGHT`,
+  weighting rejections over preferences) and the extraction-first workflow with
+  a profile size cap.
+- **[biprateep/conceptual_intro_to_deep_learning](https://github.com/biprateep/conceptual_intro_to_deep_learning)**
+  (`.claude/skills`): supplied the cold-read protocol (`references/cold-read.md`),
+  the trim protocol (`references/trim.md`: measure first, two classes of cut,
+  scaffolding never cut, author rules on each), the tested route for profile
+  changes, and the ported `scripts/check_fixed.py` and
+  `scripts/check_mannered.py`.
+- **Burrows's Delta** — J. Burrows (2002), *"‘Delta’: a Measure of Stylistic
+  Difference and a Guide to Likely Authorship"*, *Literary and Linguistic
+  Computing* 17(3), 267–287,
+  [doi:10.1093/llc/17.3.267](https://doi.org/10.1093/llc/17.3.267): evaluated
+  during the initial design pass (commit `f9c89c9`) on genre-matched control
+  papers and empirically rejected as a voice signal in favor of qualitative
+  extraction, author interviews, and verbatim specimens.
+
+### Code Style (`skills/code-style`)
+
+- **[Google Python Style Guide](https://google.github.io/styleguide/pyguide.html)**
+  and its **[pylintrc](https://google.github.io/styleguide/pylintrc)**
+  (© Google, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)):
+  primary specification restated section by section in `references/rules.md`,
+  mapped onto `assets/ruff.toml`, and extended by `scripts/check_code_style.py`
+  (`GS001`–`GS030`).
+- **PEP 723 — Inline script metadata** (O. Lev, 2023;
+  [PEP 723](https://peps.python.org/pep-0723/)): standalone script and notebook
+  dependency blocks (`SKILL.md`, `references/tooling.md`).
+- **Toolchain**: **[Ruff](https://docs.astral.sh/ruff/)** and
+  **[ruff-pre-commit](https://github.com/astral-sh/ruff-pre-commit)** (Astral,
+  MIT; replacing `pylint` and `Black`/`Pyink`),
+  **[uv](https://docs.astral.sh/uv/)** (Astral, Apache 2.0 / MIT), and
+  **[mypy](https://mypy-lang.org/)** (MIT; replacing Google's discontinued
+  `pytype`).
+- **Scientific-code notation example** — D. W. Hogg, J. Bovy & D. Lang (2010),
+  *"Data analysis recipes: Fitting a model to data"*,
+  [arXiv:1008.4686](https://arxiv.org/abs/1008.4686): cited in
+  `references/rules.md` (§3.16.5) as the worked example of paper-derived
+  mathematical notation (`A`, `C`, `Y`) in internal scientific code.
+
+### Jupytext (`skills/jupytext`)
+
+- **[mwouts/jupytext](https://github.com/mwouts/jupytext)** (M. Wouts, MIT;
+  [documentation](https://jupytext.readthedocs.io/)): source of the `py:percent`
+  format specification (format version 1.3) — commented YAML header, `# %%` and
+  `# %% [markdown]` cell delimiters, cell metadata tags, commented magics, and
+  `jupytext --to ipynb` / `--sync` round-tripping.
+
+### Plot Style (`skills/plot-style`)
+
+- **[biprateep/desi-deep-pilot](https://github.com/biprateep/desi-deep-pilot)**
+  (`notebooks/paper_*.ipynb` and `notebooks/utils.py`): source of the measured
+  AASTeX figure widths, aspect-ratio table, publication rcParams, figure
+  idioms, and the `better_step` helper.
+- **[AASTeX](https://journals.aas.org/aastex-package-for-manuscript-preparation/)**
+  (American Astronomical Society, LPPL): default journal geometry
+  (`\columnwidth = 242.26653 pt`, `\textwidth = 513.11743 pt`).
+- **Matplotlib** — J. D. Hunter (2007), *"Matplotlib: A 2D Graphics
+  Environment"*, *Computing in Science & Engineering* 9(3), 90–95,
+  [doi:10.1109/MCSE.2007.55](https://doi.org/10.1109/MCSE.2007.55)
+  (PSF-based license): style-sheet architecture (`assets/paper.mplstyle`),
+  default `tab10` property cycle, and default `viridis` colormap.
+- **Typefaces**: **Computer Modern** (D. E. Knuth, 1986, *Computer Modern
+  Typefaces*, Addison-Wesley), **Computer Modern Unicode (`CMU Serif`)**
+  (A. V. Panov, SIL OFL), and **[GUST Latin Modern Roman](https://www.gust.org.pl/projects/e-foundry/latin-modern)**
+  (B. Jackowski & J. M. Nowacki, GUST Font License) — the serif fallback chain
+  enforced by `use_style()` and `verify_style()`.
+
+### Slides Style (`skills/slides-style`)
+
+- **Author's presentation corpus (2021–2026)**: empirically measured from the
+  XML of eleven of the author's decks (`example-slides/`, summarized in
+  `example-slides/style-analysis.md` and the private profile's
+  `slides/evidence.md`), plus lessons from two Claude Slides decks.
+- **Claude Slides artifact format** (Anthropic): native deck project schema
+  (`project/deck.json`, `project/slides/*.html`, `1920 × 1080 px` canvas,
+  `x-connector`, `data-build-in`) documented in `references/claude-slides.md`.
+- **Typefaces & equation rendering**:
+  **[Google Noto Sans & Noto Sans Bengali](https://fonts.google.com/noto)**
+  (SIL OFL 1.1), **[GUST Latin Modern Math](https://www.gust.org.pl/projects/e-foundry/lm-math)**
+  (GUST Font License; `latinmodern-math.otf`), and
+  **[dvisvgm](https://dvisvgm.de/)** (M. Gieseking, GPL-3.0) with LaTeX for
+  outline SVG display math (`scripts/latex_to_svg.py`).
+
+### Slides Animated (`skills/slides-animated`)
+
+- **[3b1b/manim](https://github.com/3b1b/manim)** (`manimgl`, commit `fafa083`,
+  © 3Blue1Brown LLC, MIT): `assets/motion/` (`core.js`, `mobject.js`,
+  `shapes.js`, `coordinates.js`, `animation.js`, `scene.js`, `svgpath.js`) is a
+  JavaScript port of its Bézier point lists, alignment, rate functions,
+  mobjects, and animations, credited at the top of each module and verified
+  numerically and pixel-for-pixel against `manimgl` output
+  (`references/verification.md`).
+- **[3b1b/videos](https://github.com/3b1b/videos)** (commit `31f8ffe`,
+  CC BY-NC-SA 4.0): analyzed across 110 files (181,731 lines of 2022–2026
+  scenes; 10,715 `self.play` calls) for the empirical animation standards and
+  usage counts in `references/manim-standards.md` — conventions and counts
+  only, **no code copied**, and Pi creatures, logo, and end screens excluded.
+- **[maloyan/manim-web](https://github.com/maloyan/manim-web)**: inspired the
+  Layer 2 pixel-comparison verification harness against real `manim` renders
+  (`references/verification.md`; not ported, as it targets ManimCE rather than
+  `manimgl`).
+- **Runtime, fonts & rendering stack** (`scripts/new_deck.py`,
+  `scripts/render_deck.py`, `package.json`):
+  **[reveal.js](https://revealjs.com/)** (H. El Hattab, MIT; pinned `6.0.2`),
+  **[MathJax](https://www.mathjax.org/)** (Apache 2.0; pinned `4.1.3`) with
+  **`@mathjax/mathjax-newcm-font`** (New Computer Modern),
+  **[Fontsource Noto Sans](https://fontsource.org/fonts/noto-sans)**
+  (`@fontsource/noto-sans` `5.3.1`, SIL OFL 1.1),
+  **[Playwright](https://playwright.dev/)** (Microsoft, Apache 2.0), and
+  **[Pillow](https://python-pillow.org/)** (HPND / MIT-CMU).
