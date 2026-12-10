@@ -1,17 +1,20 @@
 """Registry adapters and canonical record construction."""
 
+from collections.abc import Sequence
 import html
 import json
 import re
 import typing
+from typing import Any
 import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from typing import Any
-from cite_check_engine import models as _engine_models
+
+from cite_check_engine import budgets as _engine_budgets
 from cite_check_engine import credentials as _engine_credentials
 from cite_check_engine import identifiers as _engine_identifiers
+from cite_check_engine import models as _engine_models
 from cite_check_engine import parsing as _engine_parsing
 from cite_check_engine import persistence as _engine_persistence
 from cite_check_engine import publication_status as _engine_publication_status
@@ -41,6 +44,155 @@ def _record(**kw: typing.Any) -> _engine_models.Work:
 def _year(v) -> int | None:
     m = re.search(r"(19|20)\d{2}", str(v or ""))
     return int(m.group(0)) if m else None
+
+
+_PREPRINT_VENUE_RE = re.compile(
+    r"^(?:"
+    r"arxiv(?:\b|\s*\()"
+    r"|corr\b"
+    r"|computing\s+research\s+repository\b"
+    r"|(?:bio|med|chem|psy|soc|earth|eng|tech|osf)rxiv\b"
+    r"|ssrn(?:\b|\s+electronic\s+journal\b)"
+    r"|research\s+square\b"
+    r"|preprints(?:\.org)?\b"
+    r"|osf\s+preprints\b"
+    r"|zenodo(?:\b|\s*\()"
+    r"|hal(?:\s*\(|$)"
+    r"|openreview(?:\.net)?\b"
+    r"|pubmed\s+central\b"
+    r"|europe\s+pmc\b"
+    r"|cern\s+document\s+server\b"
+    r"|osti(?:\s+oai)?\b"
+    r"|figshare\b"
+    r"|authorea\b"
+    r"|philsci[- ]archive\b"
+    r"|iacr\s+cryptology\s+eprint\s+archive\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def is_preprint_venue(venue: str) -> bool:
+    """Return True when a venue string names a preprint server or repository."""
+    text = str(venue or "").strip()
+    if not text:
+        return False
+    return bool(_PREPRINT_VENUE_RE.match(text))
+
+
+def dedup_venues(values: Sequence[str]) -> list[str]:
+    """Deduplicate non-empty venue strings case-insensitively in order."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in values:
+        text = re.sub(r"\s+", " ", str(raw or "")).strip()
+        if not text:
+            continue
+        key = text.casefold()
+        if key not in seen:
+            seen.add(key)
+            out.append(text)
+    return out
+
+
+_COMMENT_REJECT_RE = re.compile(
+    r"\b(?:submitted|submission|under\s+review|in\s+review|reviewing|"
+    r"preprint|work\s+in\s+progress|draft|withdrawn|rejected|reject|"
+    r"rebuttal|comment\s+on|reply\s+to|erratum|corrigendum|"
+    r"extended\s+version\s+of|follow[- ]?up\s+to)\b",
+    re.IGNORECASE,
+)
+
+_COMMENT_PUB_RE = re.compile(
+    r"\b(?:"
+    r"published(?:\s+as\s+(?:a\s+)?(?:conference|journal|short|long|"
+    r"full|oral|spotlight|poster|main\s+track|research)?\s*paper)?"
+    r"\s+(?:in|at)"
+    r"|accepted(?:\s+(?:for\s+publication|as\s+(?:a\s+)?(?:conference|"
+    r"journal|short|long|full|oral|spotlight|poster|main\s+track|"
+    r"research)?\s*paper))?\s+(?:to|at|in|by|for)"
+    r"|(?:to\s+appear|will\s+appear|appears?|appeared|forthcoming)"
+    r"\s+(?:in|at)"
+    r"|(?:in\s+)?proceedings\s+of(?:\s+the)?"
+    r")\s+(.+)$",
+    re.IGNORECASE,
+)
+
+_COMMENT_TAIL_NOISE_RE = re.compile(
+    r"(?:,\s*(?:\d+\s+(?:pages?|pp\.?|figures?|figs?\.?|tables?)|"
+    r"code\b|project\b|appendix\b|see\b|available\b).*$"
+    r"|\s+as\s+(?:an?\s+)?(?:oral|spotlight|poster|short|long|full).*$"
+    r"|\s+with\s+(?:code|appendix|supplementary).*$)",
+    re.IGNORECASE,
+)
+
+_COMMENT_PAREN_NOISE_RE = re.compile(
+    r"\s*\((?:oral|spotlight|poster|notable[^)]*|best\s+paper[^)]*|"
+    r"main\s+track|findings|camera[- ]?ready|final\s+version|"
+    r"long\s+paper|short\s+paper|conference\s+paper|"
+    r"extended\s+from[^)]*)\)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _clean_comment_venue(raw_tail: str) -> str:
+    """Trim non-venue presentation boilerplate from an arXiv comment clause."""
+    cleaned = _COMMENT_TAIL_NOISE_RE.sub("", raw_tail).strip()
+    while True:
+        updated = _COMMENT_PAREN_NOISE_RE.sub("", cleaned).strip()
+        if updated == cleaned:
+            break
+        cleaned = updated
+    cleaned = cleaned.strip(" ,;:-.")
+    if not cleaned or len(cleaned) < 2 or len(cleaned) > 140:
+        return ""
+    if not re.search(r"[A-Za-z]{2,}", cleaned):
+        return ""
+    if re.search(r"\bworkshop\b", cleaned, re.IGNORECASE):
+        return ""
+    if _COMMENT_REJECT_RE.search(cleaned) or is_preprint_venue(cleaned):
+        return ""
+    if re.fullmatch(
+        r"(?:\d+\s+(?:pages?|pp\.?|figures?|tables?)|v\d+)",
+        cleaned,
+        re.IGNORECASE,
+    ):
+        return ""
+    return cleaned
+
+
+def _extract_arxiv_comment_venues(comment: str) -> list[str]:
+    """Extract explicit published-venue notices from an arXiv comment."""
+    text = re.sub(r"https?://\S+", " ", str(comment or ""))
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return []
+    clauses = re.split(r"(?:[;!\n]+|\.\s+(?=[A-Z0-9])|\.$)", text)
+    found: list[str] = []
+    for raw_clause in clauses:
+        clause = raw_clause.strip()
+        if not clause or _COMMENT_REJECT_RE.search(clause):
+            continue
+        match = _COMMENT_PUB_RE.search(clause)
+        if match:
+            tail = match.group(1).strip()
+            if re.match(r"^(?:in\s+)?proceedings\s+of\b", match.group(0), re.I):
+                tail = "Proceedings of " + tail
+            venue = _clean_comment_venue(tail)
+            if venue:
+                found.append(venue)
+            continue
+        if re.search(r"\bworkshop\b", clause, re.IGNORECASE):
+            continue
+        leading = clause.split(",", 1)[0].strip()
+        venue = _clean_comment_venue(leading)
+        if (
+            venue
+            and re.search(r"\b(?:19|20)\d{2}\b", venue)
+            and _engine_text.canonical_venue(venue) is not None
+        ):
+            found.append(venue)
+    return dedup_venues(found)
 
 _DISCOVERY_SOURCES = {"semanticscholar", "pubmed", "dblp"}
 
@@ -446,13 +598,24 @@ def _arxiv_parse(body: str) -> list:
             raise RegistryLookupError("arxiv", "malformed-response", 200)
         aid = _engine_identifiers._strip_arxiv_version(m.group(1))
         cat = e.find("x:primary_category", _ATOM)
+        journal_ref = (e.findtext("x:journal_ref", "", _ATOM) or "").strip()
+        comment = (e.findtext("x:comment", "", _ATOM) or "").strip()
+        comment_venues = _extract_arxiv_comment_venues(comment)
+        venue = journal_ref or "arXiv"
+        venues = dedup_venues(
+            [
+                *([journal_ref] if journal_ref else []),
+                *comment_venues,
+                "arXiv",
+            ]
+        )
         out.append(_record(
             registry="arxiv", title=title, arxiv=aid,
             arxiv_api_version=(m.group(1) if re.search(r"v[1-9]\d*$", m.group(1), re.I) else None),
             authors=[a.findtext("a:name", "", _ATOM) for a in e.findall("a:author", _ATOM)],
             year=_year(e.findtext("a:published", "", _ATOM)),
             doi=(e.findtext("x:doi", "", _ATOM) or None),
-            venue=(e.findtext("x:journal_ref", "", _ATOM) or "arXiv"),
+            venue=venue, venues=venues,
             abstract=re.sub(r"\s+", " ", e.findtext("a:summary", "", _ATOM)).strip(),
             type="preprint", url=f"https://arxiv.org/abs/{aid}" if aid else eid,
             primary_class=cat.get("term") if cat is not None else None,
@@ -474,6 +637,20 @@ def _registry_status(registry: str, status: int) -> bool:
             registry, "rate-limited" if status == 429 else "unavailable", status
         )
     return True
+
+
+def _search_status(registry: str, status: int) -> None:
+    """Raise RegistryLookupError for any non-200 search HTTP status."""
+    if status == 200:
+        return
+    outcome = (
+        "rate-limited"
+        if status == 429
+        else "authentication-required"
+        if status in {401, 403}
+        else "unavailable"
+    )
+    raise RegistryLookupError(registry, outcome, status)
 
 def _arxiv_lookup(ids: list) -> dict:
     found = {}
@@ -568,12 +745,21 @@ def _cr_record_fields(msg: dict) -> _engine_models.Work:
     pdfs = [l["URL"] for l in msg.get("link") or []
             if l.get("content-type") == "application/pdf" and l.get("URL")]
     clean = lambda v: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", v or ""))).strip()
+    volume = msg.get("volume")
+    volume_str = str(volume).strip() if isinstance(volume, (str, int)) else ""
+    page = msg.get("page")
+    page_str = str(page).strip() if isinstance(page, (str, int)) else ""
+    cr_venues = dedup_venues(
+        [clean(v) for v in (msg.get("container-title") or [])]
+    )
     return _record(registry="crossref", title=clean(title), authors=authors, year=year,
-                   venue=clean((msg.get("container-title") or [""])[0]),
+                   venue=cr_venues[0] if cr_venues else "",
+                   venues=cr_venues or None,
                    doi=msg.get("DOI"), type=msg.get("type", ""),
                    abstract=re.sub(r"\s+", " ", html.unescape(abstract)).strip(),
                    url=f"https://doi.org/{msg.get('DOI')}" if msg.get("DOI") else msg.get("URL", ""),
                    citation_count=msg.get("is-referenced-by-count"), pdf_urls=pdfs,
+                   volume=volume_str or None, pages=page_str or None,
                    publication_status=_engine_publication_status.normalize(msg))
 
 def _crossref_work(doi: str):
@@ -584,6 +770,166 @@ def _crossref_work(doi: str):
     if not isinstance(message, dict) or not message.get("DOI"):
         raise RegistryLookupError("crossref", "malformed-response", status)
     return _cr_record(message)
+
+
+CROSSREF_DOI_BATCH_SIZE = 25
+
+
+def crossref_prefetch_dois(
+    dois: Sequence[str], *, batch_size: int = CROSSREF_DOI_BATCH_SIZE
+) -> tuple[dict[str, _engine_models.Work], bool]:
+    """Batch-fetch full Crossref records (including publication status).
+
+    Omits ``select`` so Crossref returns ``updated-by`` and ``update-to``
+    relations for retraction and correction detection.
+
+    Args:
+        dois: Sequence of bare or prefixed DOIs.
+        batch_size: Maximum DOIs per Crossref ``filter=doi:...`` request.
+
+    Returns:
+        Tuple ``(found_by_lower_doi, complete)`` where ``complete`` is True
+        only when every chunk succeeded with valid Crossref items.
+    """
+    unique: list[str] = []
+    seen: set[str] = set()
+    for raw in dois:
+        kind, value = _engine_identifiers._classify(str(raw or ""))  # noqa: SLF001
+        norm = value.lower() if kind == "doi" else ""
+        if norm and norm not in seen:
+            seen.add(norm)
+            unique.append(norm)
+    if not unique:
+        return {}, True
+
+    limit = max(1, min(int(batch_size), 50))
+    found: dict[str, _engine_models.Work] = {}
+    complete = True
+    for chunk in _engine_transport._chunks(unique, limit):  # noqa: SLF001
+        budget = _engine_budgets._request_budget.get()  # noqa: SLF001
+        if budget is not None:
+            budget.remaining()
+        params: dict[str, Any] = {
+            "filter": ",".join(f"doi:{d}" for d in chunk),
+            "rows": len(chunk),
+        }
+        if _engine_credentials._mailto():  # noqa: SLF001
+            params["mailto"] = _engine_credentials._mailto()  # noqa: SLF001
+        url = f"{_CROSSREF}?{urllib.parse.urlencode(params)}"
+        try:
+            status, data = _engine_transport._get_json(url)  # noqa: SLF001
+        except _engine_budgets.BudgetExhaustedError:
+            raise
+        except RuntimeError:
+            complete = False
+            continue
+        message = data.get("message") if isinstance(data, dict) else None
+        items = message.get("items") if isinstance(message, dict) else None
+        if status != 200 or not isinstance(items, list):
+            complete = False
+            continue
+        for item in items:
+            try:
+                rec = _cr_record(item)
+            except RegistryLookupError:
+                complete = False
+                continue
+            if rec["doi"]:
+                found[rec["doi"].lower()] = rec
+    return found, complete
+
+
+def crossref_bibliographic_search(
+    authors: Sequence[str],
+    year: int | None,
+    journal: str = "",
+    volume: str = "",
+    pages: str = "",
+    rows: int = 5,
+) -> list[_engine_models.Work]:
+    """Query Crossref ``query.bibliographic`` for titleless references.
+
+    Intended for AAS/MNRAS/A&A/APS-style references that carry author, year,
+    journal, volume, and pages without a title. Callers must confirm matches
+    deterministically before accepting them.
+
+    Args:
+        authors: Author strings from the bibliography entry.
+        year: Publication year if known.
+        journal: Journal/venue string (may include ADS macros).
+        volume: Journal volume string.
+        pages: Page or electronic-ID string.
+        rows: Maximum candidate rows to request (clamped to 1..20).
+
+    Returns:
+        Normalized Crossref candidate records with ``volume`` and ``pages``
+        populated when supplied by Crossref.
+
+    Raises:
+        RegistryLookupError: On Crossref rate limiting, outages, or malformed
+            envelopes (never conflated with definitive absence).
+    """
+    parts: list[str] = []
+    first_surname = ""
+    for raw_author in authors or []:
+        parsed = _engine_text.parse_author_name(raw_author)
+        if parsed["kind"] == "etal" or not parsed["surname"]:
+            continue
+        surname = parsed["surname"].strip()
+        if not first_surname:
+            first_surname = surname
+        parts.append(surname)
+    if year is not None:
+        parts.append(str(year))
+    norm_journal = _engine_text.normalize_venue(journal) if journal else ""
+    if norm_journal:
+        parts.append(norm_journal)
+    if (volume or "").strip():
+        parts.append(str(volume).strip())
+    if (pages or "").strip():
+        parts.append(str(pages).strip())
+    bib_query = " ".join(parts).strip()
+    if not bib_query:
+        return []
+
+    params: dict[str, Any] = {
+        "rows": max(1, min(int(rows), 20)),
+        "sort": "relevance",
+        "select": (
+            "DOI,title,subtitle,author,issued,published-print,"
+            "published-online,created,container-title,type,"
+            "is-referenced-by-count,abstract,link,URL,volume,page"
+        ),
+        "query.bibliographic": bib_query,
+    }
+    if first_surname:
+        params["query.author"] = first_surname
+    if year is not None:
+        params["filter"] = (
+            f"from-pub-date:{year - 1}-01-01,until-pub-date:{year + 1}-12-31"
+        )
+    if _engine_credentials._mailto():  # noqa: SLF001
+        params["mailto"] = _engine_credentials._mailto()  # noqa: SLF001
+    url = f"{_CROSSREF}?{urllib.parse.urlencode(params)}"
+    status, data = _engine_transport._get_json(url)  # noqa: SLF001
+    if not _registry_status("crossref", status):
+        return []
+    message = data.get("message") if isinstance(data, dict) else None
+    items = message.get("items") if isinstance(message, dict) else None
+    if not isinstance(items, list):
+        raise RegistryLookupError("crossref", "malformed-response", status)
+    records: list[_engine_models.Work] = []
+    for item in items:
+        try:
+            rec = _cr_record(item)
+        except RegistryLookupError:
+            continue
+        rec["publication_status"] = _engine_publication_status.unknown(
+            "Publication-status fields were not requested in the discovery "
+            "projection."
+        )
+        records.append(rec)
+    return records
 
 def _crossref_search(title=None, author=None, words=None, year=None, rows=10) -> list:
     params = {"rows": rows, "select": "DOI,title,subtitle,author,issued,published-print,"
@@ -600,10 +946,15 @@ def _crossref_search(title=None, author=None, words=None, year=None, rows=10) ->
         params["mailto"] = _engine_credentials._mailto()
     if "query.bibliographic" not in params and "query.author" not in params:
         return []
-    status, data = _engine_transport._get_json(f"{_CROSSREF}?{urllib.parse.urlencode(params)}")
-    if status != 200 or not data:
-        return []
-    records = [_cr_record(m) for m in data.get("message", {}).get("items", [])]
+    status, data = _engine_transport._get_json(  # noqa: SLF001
+        f"{_CROSSREF}?{urllib.parse.urlencode(params)}"
+    )
+    _search_status("crossref", status)
+    message = data.get("message") if isinstance(data, dict) else None
+    items = message.get("items") if isinstance(message, dict) else None
+    if not isinstance(items, list):
+        raise RegistryLookupError("crossref", "malformed-response", status)
+    records = [_cr_record(m) for m in items]
     for record in records:
         record["publication_status"] = _engine_publication_status.unknown(
             "Publication-status fields were not requested in the discovery projection."
@@ -657,12 +1008,58 @@ def _datacite_record_fields(a: dict) -> _engine_models.Work:
                    abstract=re.sub(r"\s+", " ", desc).strip(), url=a.get("url", ""))
 
 _OPENALEX = "https://api.openalex.org/works"
+_OPENALEX_AUTOCOMPLETE = "https://api.openalex.org/autocomplete/works"
+
+OPENALEX_DOI_BATCH_SIZE = 50
+OPENALEX_TITLE_BATCH_SIZE = 20
+OPENALEX_TITLE_MAX_QUERY_CHARS = 3200
+OPENALEX_AUTOCOMPLETE_PREFIX_WORDS = 8
+OPENALEX_AUTOCOMPLETE_MAX_CANDIDATES = 5
+
 
 def _oa_abstract(inv: dict | None) -> str:
     if not inv:
         return ""
     pos = sorted((p, w) for w, ps in inv.items() for p in ps)
     return " ".join(w for _, w in pos)
+
+
+def _extract_oa_venues(w: dict[str, Any]) -> tuple[str, list[str]]:
+    """Extract ordered venues from OpenAlex locations, preferring published."""
+    raw_locs: list[Any] = [w.get("primary_location")]
+    if isinstance(w.get("locations"), list):
+        raw_locs.extend(w["locations"])
+    raw_locs.append(w.get("best_oa_location"))
+
+    strong_published: list[str] = []
+    other_non_repo: list[str] = []
+    repo_venues: list[str] = []
+    for loc in raw_locs:
+        if not isinstance(loc, dict):
+            continue
+        source = loc.get("source")
+        if not isinstance(source, dict):
+            continue
+        name = re.sub(
+            r"\s+", " ", str(source.get("display_name") or "")
+        ).strip()
+        if not name:
+            continue
+        src_type = str(source.get("type") or "").strip().lower()
+        is_repo = src_type == "repository" or is_preprint_venue(name)
+        if is_repo:
+            repo_venues.append(name)
+        elif (
+            loc.get("is_published") is True
+            or loc.get("version") in {"publishedVersion", "acceptedVersion"}
+            or src_type in {"journal", "conference", "book series"}
+        ):
+            strong_published.append(name)
+        else:
+            other_non_repo.append(name)
+    venues = dedup_venues([*strong_published, *other_non_repo, *repo_venues])
+    return (venues[0] if venues else ""), venues
+
 
 def _oa_record(w: dict) -> _engine_models.Work:
     ids = w.get("ids") or {}
@@ -677,34 +1074,435 @@ def _oa_record(w: dict) -> _engine_models.Work:
         if arxiv:
             break
     oa = w.get("best_oa_location") or {}
-    return _record(registry="openalex", title=w.get("display_name") or "",
+    raw_biblio = w.get("biblio")
+    biblio: dict[str, Any] = raw_biblio if isinstance(raw_biblio, dict) else {}
+    vol = str(biblio.get("volume") or "").strip()
+    fp = str(biblio.get("first_page") or "").strip()
+    lp = str(biblio.get("last_page") or "").strip()
+    pages = f"{fp}-{lp}" if (fp and lp and fp != lp) else fp
+    venue, venues = _extract_oa_venues(w)
+    return _record(registry="openalex", title=w.get("display_name") or w.get("title") or "",
                    authors=[(a.get("author") or {}).get("display_name", "") for a in w.get("authorships") or []],
                    year=w.get("publication_year"),
-                   venue=(((w.get("primary_location") or {}).get("source") or {}).get("display_name") or ""),
+                   venue=venue, venues=venues or None,
                    doi=doi, arxiv=arxiv, openalex=(ids.get("openalex") or w.get("id") or "").rsplit("/", 1)[-1] or None,
                    abstract=_oa_abstract(w.get("abstract_inverted_index")), type=w.get("type", ""),
                    url=w.get("id", ""), citation_count=w.get("cited_by_count"),
+                   volume=vol or None, pages=pages or None,
                    pdf_urls=[oa["pdf_url"]] if oa.get("pdf_url") else [])
+
 
 def _oa_params(extra: dict) -> str:
     if _engine_credentials._mailto():
         extra = dict(extra, mailto=_engine_credentials._mailto())
     return urllib.parse.urlencode(extra)
 
+
+def _sanitize_openalex_query(text: str) -> str:
+    """Strip LaTeX and Lucene-special characters that trigger OpenAlex 400s."""
+    cleaned = _engine_text._strip_latex(text or "")  # noqa: SLF001
+    cleaned = re.sub(r'[:\[\]{}()+!?"\\/]', " ", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _short_openalex_id(raw_id: str | None) -> str:
+    """Extract a canonical uppercase OpenAlex work ID (e.g. ``W12345``)."""
+    text = str(raw_id or "").strip().rstrip("/")
+    if "/" in text:
+        text = text.rsplit("/", 1)[-1]
+    if text.lower().startswith("openalex:"):
+        text = text.split(":", 1)[1]
+    return text.upper() if re.fullmatch(r"W\d+", text, re.IGNORECASE) else ""
+
+
 def _openalex_get(ident: str):
     status, data = _engine_transport._get_json(f"{_OPENALEX}/{urllib.parse.quote(ident, safe=':/')}?{_oa_params({})}")
     return _oa_record(data) if status == 200 and data else None
 
-def _openalex_batch_dois(dois: list) -> dict:
-    found = {}
-    for chunk in _engine_transport._chunks(dois, 40):
-        q = _oa_params({"filter": "doi:" + "|".join(chunk), "per-page": 50})
-        status, data = _engine_transport._get_json(f"{_OPENALEX}?{q}")
-        for w in (data or {}).get("results", []) if status == 200 else []:
-            rec = _oa_record(w)
+
+def openalex_prefetch_dois(
+    dois: Sequence[str], *, batch_size: int = OPENALEX_DOI_BATCH_SIZE
+) -> dict[str, _engine_models.Work]:
+    """Batch-prefetch OpenAlex works for up to 50 DOIs per API call.
+
+    Uses ``filter=doi:d1|d2|...`` with polite rate limiting and cooperative
+    budget checks via ``transport._get_json``.
+
+    Args:
+        dois: Sequence of bare or prefixed DOIs.
+        batch_size: Maximum DOIs per OpenAlex call (clamped to 1..50).
+
+    Returns:
+        Mapping from normalized lowercase DOI to normalized OpenAlex ``Work``.
+
+    Raises:
+        RegistryLookupError: On HTTP 429/5xx or malformed response envelopes.
+    """
+    unique: list[str] = []
+    seen: set[str] = set()
+    for raw in dois:
+        kind, value = _engine_identifiers._classify(str(raw or ""))  # noqa: SLF001
+        norm = value.lower() if kind == "doi" else ""
+        if norm and norm not in seen:
+            seen.add(norm)
+            unique.append(norm)
+    if not unique:
+        return {}
+
+    limit = max(1, min(int(batch_size), OPENALEX_DOI_BATCH_SIZE))
+    found: dict[str, _engine_models.Work] = {}
+    for chunk in _engine_transport._chunks(unique, limit):  # noqa: SLF001
+        budget = _engine_budgets._request_budget.get()  # noqa: SLF001
+        if budget is not None:
+            budget.remaining()
+        q = _oa_params(
+            {
+                "filter": "doi:" + "|".join(chunk),
+                "per-page": max(len(chunk), 50),
+            }
+        )
+        status, data = _engine_transport._get_json(f"{_OPENALEX}?{q}")  # noqa: SLF001
+        if not _registry_status("openalex", status):
+            continue
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list):
+            raise RegistryLookupError("openalex", "malformed-response", status)
+        for work in results:
+            if not isinstance(work, dict):
+                continue
+            rec = _oa_record(work)
             if rec["doi"]:
-                found[rec["doi"]] = rec
+                found[rec["doi"].lower()] = rec
     return found
+
+
+def openalex_prefetch_arxiv(
+    arxiv_ids: Sequence[str], *, batch_size: int = OPENALEX_DOI_BATCH_SIZE
+) -> dict[str, _engine_models.Work]:
+    """Batch-prefetch OpenAlex works for unversioned arXiv IDs via arXiv DOIs.
+
+    Queries OpenAlex using arXiv's DataCite DOI prefix ``10.48550/arxiv.<id>``.
+    Returned records are keyed by lowercase versionless arXiv ID.
+
+    Args:
+        arxiv_ids: Sequence of bare or prefixed arXiv identifiers.
+        batch_size: Maximum IDs per OpenAlex ``filter=doi:...`` request.
+
+    Returns:
+        Mapping from lowercase versionless arXiv ID to OpenAlex ``Work``.
+
+    Raises:
+        RegistryLookupError: On HTTP 429/5xx or malformed response envelopes.
+    """
+    unique: list[str] = []
+    seen: set[str] = set()
+    for raw in arxiv_ids:
+        kind, value = _engine_identifiers._classify(str(raw or ""))  # noqa: SLF001
+        norm = value.lower() if kind == "arxiv" else ""
+        if norm and norm not in seen:
+            seen.add(norm)
+            unique.append(norm)
+    if not unique:
+        return {}
+
+    limit = max(1, min(int(batch_size), OPENALEX_DOI_BATCH_SIZE))
+    found: dict[str, _engine_models.Work] = {}
+    for chunk in _engine_transport._chunks(unique, limit):  # noqa: SLF001
+        budget = _engine_budgets._request_budget.get()  # noqa: SLF001
+        if budget is not None:
+            budget.remaining()
+        q = _oa_params(
+            {
+                "filter": "doi:"
+                + "|".join(f"10.48550/arxiv.{aid}" for aid in chunk),
+                "per-page": max(len(chunk), 50),
+            }
+        )
+        status, data = _engine_transport._get_json(f"{_OPENALEX}?{q}")  # noqa: SLF001
+        if not _registry_status("openalex", status):
+            continue
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list):
+            raise RegistryLookupError("openalex", "malformed-response", status)
+        for work in results:
+            if not isinstance(work, dict):
+                continue
+            rec = _oa_record(work)
+            aid = str(rec.get("arxiv") or "").strip().lower()
+            if not aid:
+                ids = work.get("ids") or {}
+                raw_doi = str(ids.get("doi") or work.get("doi") or "")
+                raw_doi = re.sub(
+                    r"^https?://doi\.org/", "", raw_doi, flags=re.IGNORECASE
+                ).strip()
+                m = re.match(
+                    r"^10\.48550/arxiv\.(.+)$", raw_doi, re.IGNORECASE
+                )
+                if m:
+                    aid = _engine_identifiers._strip_arxiv_version(  # noqa: SLF001
+                        m.group(1)
+                    ).lower()
+                    rec["arxiv"] = aid
+            if aid:
+                found[aid] = rec
+    return found
+
+
+def openalex_prefetch_ids(
+    openalex_ids: Sequence[str], *, batch_size: int = OPENALEX_DOI_BATCH_SIZE
+) -> dict[str, _engine_models.Work]:
+    """Batch-prefetch OpenAlex works by ``W...`` ID (up to 50 per call).
+
+    Args:
+        openalex_ids: Sequence of OpenAlex work IDs or URLs.
+        batch_size: Maximum IDs per OpenAlex ``filter=openalex_id:...`` call.
+
+    Returns:
+        Mapping from uppercase OpenAlex ID (``W...``) to normalized ``Work``.
+
+    Raises:
+        RegistryLookupError: On HTTP 429/5xx or malformed response envelopes.
+    """
+    unique: list[str] = []
+    seen: set[str] = set()
+    for raw in openalex_ids:
+        short = _short_openalex_id(raw)
+        if short and short not in seen:
+            seen.add(short)
+            unique.append(short)
+    if not unique:
+        return {}
+    if len(unique) == 1:
+        rec = _openalex_get(unique[0])
+        return {unique[0]: rec} if rec else {}
+
+    limit = max(1, min(int(batch_size), OPENALEX_DOI_BATCH_SIZE))
+    found: dict[str, _engine_models.Work] = {}
+    for chunk in _engine_transport._chunks(unique, limit):  # noqa: SLF001
+        budget = _engine_budgets._request_budget.get()  # noqa: SLF001
+        if budget is not None:
+            budget.remaining()
+        q = _oa_params(
+            {
+                "filter": "openalex_id:" + "|".join(chunk),
+                "per-page": len(chunk),
+            }
+        )
+        status, data = _engine_transport._get_json(f"{_OPENALEX}?{q}")  # noqa: SLF001
+        if not _registry_status("openalex", status):
+            continue
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list):
+            raise RegistryLookupError("openalex", "malformed-response", status)
+        for work in results:
+            if not isinstance(work, dict):
+                continue
+            rec = _oa_record(work)
+            oid = _short_openalex_id(rec.get("openalex"))
+            if oid:
+                found[oid] = rec
+    return found
+
+
+def openalex_prefetch_titles(
+    titles: Sequence[str],
+    *,
+    batch_size: int = OPENALEX_TITLE_BATCH_SIZE,
+    per_page: int = 200,
+) -> dict[str, list[_engine_models.Work]]:
+    """Batch-prefetch OpenAlex candidates via Boolean-OR title search.
+
+    Packs up to 20 titles per ``search="t1" OR "t2"`` request (bounded by
+    ``OPENALEX_TITLE_MAX_QUERY_CHARS``), respecting polite throttling and
+    active budgets. Returned works are indexed by normalized title and should
+    always be locally re-scored by callers.
+
+    Args:
+        titles: Sequence of raw paper titles.
+        batch_size: Maximum titles per OpenAlex request (clamped to 1..20).
+        per_page: OpenAlex ``per-page`` parameter (clamped to 1..200).
+
+    Returns:
+        Mapping from normalized title to list of candidate OpenAlex ``Work``
+        records.
+
+    Raises:
+        RegistryLookupError: On HTTP 429/5xx or malformed response envelopes.
+    """
+    max_titles = max(1, min(int(batch_size), OPENALEX_TITLE_BATCH_SIZE))
+    chunks: list[list[str]] = []
+    current: list[str] = []
+    current_len = 0
+    seen_terms: set[str] = set()
+
+    for raw_title in titles:
+        sanitized = _sanitize_openalex_query(raw_title)
+        if not sanitized:
+            continue
+        if len(sanitized) > 75:
+            truncated = sanitized[:75].rsplit(" ", 1)[0].strip()
+            sanitized = truncated or sanitized[:75]
+        key = sanitized.lower()
+        if key in seen_terms:
+            continue
+        seen_terms.add(key)
+        term_len = len(sanitized) + 6
+        if current and (
+            len(current) >= max_titles
+            or current_len + term_len > OPENALEX_TITLE_MAX_QUERY_CHARS
+        ):
+            chunks.append(current)
+            current = []
+            current_len = 0
+        current.append(sanitized)
+        current_len += term_len
+    if current:
+        chunks.append(current)
+
+    indexed: dict[str, list[_engine_models.Work]] = {}
+    seen_records: set[tuple[str, str]] = set()
+    page_size = max(1, min(int(per_page), 200))
+    for chunk in chunks:
+        budget = _engine_budgets._request_budget.get()  # noqa: SLF001
+        if budget is not None:
+            budget.remaining()
+        query = " OR ".join(f'"{term}"' for term in chunk)
+        q = _oa_params({"search": query, "per-page": page_size})
+        status, data = _engine_transport._get_json(f"{_OPENALEX}?{q}")  # noqa: SLF001
+        if not _registry_status("openalex", status):
+            continue
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list):
+            raise RegistryLookupError("openalex", "malformed-response", status)
+        for work in results:
+            if not isinstance(work, dict):
+                continue
+            rec = _oa_record(work)
+            norm_key = _engine_text._norm_title(rec.get("title", ""))  # noqa: SLF001
+            if not norm_key:
+                continue
+            dedup_id = (
+                norm_key,
+                str(rec.get("openalex") or rec.get("doi") or rec.get("url")),
+            )
+            if dedup_id in seen_records:
+                continue
+            seen_records.add(dedup_id)
+            indexed.setdefault(norm_key, []).append(rec)
+    return indexed
+
+
+def _is_plausible_autocomplete_hit(
+    query_title: str, display_name: str
+) -> bool:
+    """Filter obviously unrelated OpenAlex autocomplete hits before fetch."""
+    if not query_title or not display_name:
+        return False
+    if _engine_text._title_sim(query_title, display_name) >= 0.55:  # noqa: SLF001
+        return True
+    norm_q = _engine_text._norm_title(query_title)  # noqa: SLF001
+    norm_d = _engine_text._norm_title(display_name)  # noqa: SLF001
+    if not norm_q or not norm_d:
+        return False
+    shorter, longer = (
+        (norm_q, norm_d) if len(norm_q) <= len(norm_d) else (norm_d, norm_q)
+    )
+    if len(shorter) >= 12 and longer.startswith(shorter):
+        return True
+    q_tokens = set(norm_q.split())
+    d_tokens = set(norm_d.split())
+    if not q_tokens or not d_tokens:
+        return False
+    overlap = len(q_tokens & d_tokens) / min(len(q_tokens), len(d_tokens))
+    jaccard = len(q_tokens & d_tokens) / len(q_tokens | d_tokens)
+    return overlap >= 0.6 and jaccard >= 0.35
+
+
+def _query_openalex_autocomplete(query: str) -> list[dict[str, str]]:
+    """Query ``/autocomplete/works`` and extract normalized hit metadata."""
+    sanitized = _sanitize_openalex_query(query)
+    if not sanitized:
+        return []
+    q = _oa_params({"q": sanitized})
+    status, data = _engine_transport._get_json(f"{_OPENALEX_AUTOCOMPLETE}?{q}")  # noqa: SLF001
+    if not _registry_status("openalex", status):
+        return []
+    results = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(results, list):
+        raise RegistryLookupError("openalex", "malformed-response", status)
+    out: list[dict[str, str]] = []
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        oid = _short_openalex_id(item.get("id"))
+        if oid:
+            out.append(
+                {
+                    "openalex_id": oid,
+                    "display_name": str(item.get("display_name") or ""),
+                    "hint": str(item.get("hint") or ""),
+                }
+            )
+    return out
+
+
+def openalex_autocomplete_works(
+    title: str,
+    *,
+    max_prefix_words: int = OPENALEX_AUTOCOMPLETE_PREFIX_WORDS,
+    max_candidates: int = OPENALEX_AUTOCOMPLETE_MAX_CANDIDATES,
+) -> list[_engine_models.Work]:
+    """Generate fallback OpenAlex candidates via ``/autocomplete/works``.
+
+    Queries the first ``max_prefix_words`` (default 8) words of ``title``,
+    falls back to the full sanitized title if empty, filters plausible hits
+    locally, and fetches full Work records in a single batched ID call.
+
+    Args:
+        title: Target title string.
+        max_prefix_words: Maximum leading words to send to autocomplete.
+        max_candidates: Maximum plausible OpenAlex works to hydrate.
+
+    Returns:
+        List of normalized OpenAlex ``Work`` records for local re-scoring.
+    """
+    sanitized = _sanitize_openalex_query(title)
+    if not sanitized:
+        return []
+    words = sanitized.split()
+    prefix = " ".join(words[: max(1, int(max_prefix_words))])
+    hits = _query_openalex_autocomplete(prefix)
+    if not hits and prefix != sanitized:
+        hits = _query_openalex_autocomplete(sanitized)
+    if not hits:
+        return []
+
+    candidate_ids: list[str] = []
+    seen: set[str] = set()
+    limit = max(1, int(max_candidates))
+    for hit in hits:
+        oid = hit["openalex_id"]
+        if oid in seen:
+            continue
+        if not _is_plausible_autocomplete_hit(title, hit["display_name"]):
+            continue
+        seen.add(oid)
+        candidate_ids.append(oid)
+        if len(candidate_ids) >= limit:
+            break
+    if not candidate_ids:
+        return []
+    fetched = openalex_prefetch_ids(candidate_ids)
+    return [fetched[oid] for oid in candidate_ids if oid in fetched]
+
+
+def _openalex_batch_dois(dois: list[str]) -> dict[str, _engine_models.Work]:
+    """Backwards-compatible wrapper around ``openalex_prefetch_dois``."""
+    try:
+        return openalex_prefetch_dois(dois)
+    except RegistryLookupError:
+        return {}
+
 
 def _openalex_search(title=None, author=None, words=None, year=None, per_page=10) -> list:
     search = _engine_text._strip_latex(title) if title else " ".join(words or [])
@@ -720,13 +1518,50 @@ def _openalex_search(title=None, author=None, words=None, year=None, per_page=10
         params["search"] = search.strip()
     if filters:
         params["filter"] = ",".join(filters)
-    status, data = _engine_transport._get_json(f"{_OPENALEX}?{_oa_params(params)}")
-    if status != 200 and author:          # filter syntax rejected: retry without it
-        params["filter"] = ",".join(f for f in filters if not f.startswith("raw_author"))
-        status, data = _engine_transport._get_json(f"{_OPENALEX}?{_oa_params(params)}")
-    if status != 200 or not data:
-        return []
-    return [_oa_record(w) for w in data.get("results", [])]
+    status, data = _engine_transport._get_json(  # noqa: SLF001
+        f"{_OPENALEX}?{_oa_params(params)}"
+    )
+    if status == 400 and author:  # filter syntax rejected: retry without it
+        remaining = [f for f in filters if not f.startswith("raw_author")]
+        if remaining:
+            params["filter"] = ",".join(remaining)
+        else:
+            params.pop("filter", None)
+        status, data = _engine_transport._get_json(  # noqa: SLF001
+            f"{_OPENALEX}?{_oa_params(params)}"
+        )
+    if status == 400 and search.strip():
+        sanitized = _sanitize_openalex_query(search)
+        if sanitized and sanitized != search.strip():
+            params["search"] = sanitized
+            status, data = _engine_transport._get_json(  # noqa: SLF001
+                f"{_OPENALEX}?{_oa_params(params)}"
+            )
+    _search_status("openalex", status)
+    results = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(results, list) or any(
+        not isinstance(w, dict) for w in results
+    ):
+        raise RegistryLookupError("openalex", "malformed-response", status)
+    records = [_oa_record(w) for w in results]
+    if title and not records:
+        dehyphenated = _engine_text.normalize_hyphens(search).replace("-", " ")
+        dehyphenated = re.sub(r"\s+", " ", dehyphenated).strip()
+        if dehyphenated and dehyphenated != search.strip():
+            retry_params = dict(params, search=dehyphenated)
+            r_status, r_data = _engine_transport._get_json(  # noqa: SLF001
+                f"{_OPENALEX}?{_oa_params(retry_params)}"
+            )
+            if r_status == 200 and r_data:
+                records = [_oa_record(w) for w in r_data.get("results", [])]
+    if title and not records:
+        try:
+            records = openalex_autocomplete_works(title)
+        except _engine_budgets.BudgetExhaustedError:
+            raise
+        except RegistryLookupError:
+            return []
+    return records
 
 _INSPIRE = "https://inspirehep.net/api"
 
@@ -766,10 +1601,15 @@ def _inspire_search(title=None, author=None, words=None, year=None, size=10) -> 
     if not clauses:
         return []
     q = urllib.parse.urlencode({"q": " and ".join(clauses), "size": size, "fields": _INSPIRE_FIELDS})
-    status, data = _engine_transport._get_json(f"{_INSPIRE}/literature?{q}")
-    if status != 200 or not data:
-        return []
-    return [_insp_record(h) for h in data.get("hits", {}).get("hits", [])]
+    status, data = _engine_transport._get_json(  # noqa: SLF001
+        f"{_INSPIRE}/literature?{q}"
+    )
+    _search_status("inspire", status)
+    hits_wrap = data.get("hits") if isinstance(data, dict) else None
+    hits = hits_wrap.get("hits") if isinstance(hits_wrap, dict) else None
+    if not isinstance(hits, list) or any(not isinstance(h, dict) for h in hits):
+        raise RegistryLookupError("inspire", "malformed-response", status)
+    return [_insp_record(h) for h in hits]
 
 _ADS = "https://api.adsabs.harvard.edu/v1"
 

@@ -44,10 +44,13 @@ three with code rather than with confidence:
 
 The enforcement lives in the shared `mcp/cite_check_engine` package, exposed
 through the MCP/CLI entry point `mcp/server.py`. Registry
-lookups, title/author/year comparison, official export, quote verification
-and the audit gate are computed there and returned as tool results; the
-agent's job is to call them and act on what comes back. Maintainers can find
-the module and validation boundaries in `references/engine.md`. Source quality,
+lookups, title/author/year comparison, official export, quote and coordinate-tag
+verification and the audit gate are computed there and returned as tool results;
+the agent's job is to call them and act on what comes back. Maintainers can find
+the module and validation boundaries in `references/engine.md`, and downstream
+consumers can validate outputs against the Draft 2020-12 JSON Schemas in
+`references/schemas/` (`audit.schema.json`, `corrections.schema.json`,
+`ledger.schema.json`, `extract_cites.schema.json`). Source quality,
 bounded acquisition and preview limits are described in
 `references/extraction-quality.md`. Connection reuse, request isolation and
 retry accounting are documented in `references/acquisition-efficiency.md`. Post-publication updates, relation
@@ -111,15 +114,15 @@ Never edit anything under `mcp/` during a task.
 | `verify_bib(bib_path, keys, tex_path)` | per entry: resolve its own ids (DOI, arXiv, bibcode, else the GitHub repository in `url` / `howpublished` / `repository`), compare title / first author / year, check a cited `version`; entries without ids are searched | VERIFIED · FOUND · PROBABLE · MISMATCH · NOT_FOUND · UNRESOLVED |
 | `lint_bib(bib_path, keys, verify)` | advisory metadata checks with exact entry locations; offline by default, optional own-identifier registry comparison | metadata review only; neither clean lint nor successful processing establishes identity, provenance, support or readiness |
 | `verification_job(tex_path, bib_path, job_id, operation, budget, priorities, search_unresolved)` | prioritized registry checks with request/search/time/cost admission limits, persistent progress and an ordered support-work queue | identity progress only; remaining work is UNCHECKED and every job has `submission_ready=false` |
-| `extract_cites(tex_path)` | manuscript citation occurrences, original claim/context and locations: TeX, Markdown/text key markers, or PDF page text; reports inline references and extraction uncertainty | observed support units; unknown citation scope is never a complete inventory |
+| `extract_cites(tex_path)` | manuscript citation occurrences, original claim/context and locations: TeX, Markdown/text key markers, or PDF page text; extracts embedded PDF `/URI` links (`pdf_links`), detects `bibliography_section` and `bibliography_candidates` on Markdown/text/PDF review inputs, and reports inline references and extraction uncertainty | observed support units; unknown citation scope (`scope_complete=false` / `review_only=true`) is never a complete inventory |
 | `register_input(tex_path, citations, reason)` | bind explicit numeric/author-year marker spans to bibliography keys in the current input snapshot | review mappings only; does not verify identity, official provenance or extraction completeness |
 | `register_claims(tex_path, sentence_id, atoms)` | register a complete partition of exact sentence spans, explicit citation attachments, and declared uncited scope; derives stable atom IDs | no assertion or citation may disappear |
-| `fetch_text(identifier, pdf_path, text_path, version)` | the paper's text: arXiv HTML → arXiv PDF → open-access PDF → abstract; a repository's README + description + CITATION.cff abstract; cached globally; `pdf_path=` for your own copy of a paywalled paper | `basis`: fulltext / readme / abstract / none |
-| `find_passages(identifier, [claims], version)` | abstract + top passages per claim by content-word overlap | what the judge reads first |
-| `record_support(workdir, key, claim, verdict, identifier, quotes, note, judge, context, version, tex_path, occurrence_id, atom_id, proposed_correction)` | stores a verdict **only** with verbatim quotes (SUPPORTS/PARTIAL/CONTRADICTS) or a note (UNSUPPORTED/UNVERIFIABLE); refuses UNVERIFIABLE when full text exists | the ledger cannot be narrated into a pass |
+| `fetch_text(identifier, pdf_path, text_path, version, pdf_dir)` | the paper's text: arXiv HTML → arXiv PDF (`export.arxiv.org` / GCS mirror with strict `vN` pinning) → PMC OA S3 (JATS XML/TXT/PDF) → OpenAlex Content API / Unpaywall → publisher `<meta name="citation_pdf_url">` → abstract; a repository's README + description + CITATION.cff abstract; cached globally; `pdf_path=` or `pdf_dir=` for local copies of paywalled papers | `basis`: fulltext / readme / abstract / none |
+| `find_passages(identifier, [claims], version, full_text, max_full_chars, include_tags, general_context, wrap_untrusted_blocks)` | abstract + coordinate-tagged (`[s,p,sent]`) top passages per claim, or full coordinate-tagged paper (`full_text=true` within `max_full_chars`); optional `general_context` glossary and prompt-injection-escaped XML blocks | what the judge reads (full text when it fits, else ranked passages) |
+| `record_support(workdir, key, claim, verdict, identifier, quotes, note, judge, context, version, tex_path, occurrence_id, atom_id, proposed_correction, evidence_tags, directly_verifiable, unambiguously_attributed)` | stores a verdict **only** with verbatim `quotes` and/or deterministically resolved coordinate `evidence_tags` (`[s,p,sent]` / `[s,p]`) for SUPPORTS/PARTIAL/CONTRADICTS, or a note for UNSUPPORTED/UNVERIFIABLE; refuses UNVERIFIABLE when full text exists | the ledger cannot be narrated into a pass |
 | `ledger_read(workdir)` | the manuscript's verdicts | resuming |
-| `audit(tex_path, bib_path, require_support, verify, policy)` | separate existence/provenance/support coverage; default submission-ready gate or explicit exploratory progress; writes `.cite-check/audit.md` | only submission-ready policy plus `ok`, `input_complete`, `complete`, and `submission_ready` all true = done |
-| `correction_report(tex_path, bib_path, policy, annotated, verify, require_support)` | runs a fresh audit and writes exact actionable findings to `.cite-check/corrections.json` / `.md`; optionally links an inert annotated HTML source copy | `report_written` means artifacts exist, never citation readiness; originals are unchanged |
+| `audit(tex_path, bib_path, require_support, verify, policy)` | separate existence/provenance/support coverage; default submission-ready gate or explicit exploratory progress; writes `.cite-check/audit.md` and `audit.json` | only submission-ready policy plus `ok`, `input_complete`, `complete`, and `submission_ready` all true = done |
+| `correction_report(tex_path, bib_path, policy, annotated, verify, require_support)` | runs a fresh audit and writes exact actionable findings to `.cite-check/corrections.json` / `.md`; optionally writes an inert CSP-locked tabbed HTML report (`All` / `Bibliography` / `Claims`) | `report_written` means artifacts exist, never citation readiness; originals are unchanged |
 
 Full argument lists are in each tool's docstring (`server.py call <tool>`
 with bad args prints it). Registry behaviour and thresholds:
@@ -136,9 +139,17 @@ Pick the one that matches the request; all three end in `audit`.
 identify a `.tex`, `.md`, `.markdown`, `.txt` or `.pdf` manuscript. Read
 `references/manuscript-inputs.md` before handling a non-TeX input or inline
 `thebibliography`. Explicit Markdown/text citation keys can use the ordinary
-atomic workflow; PDF, manually mapped and inline-reference inputs retain
-their review limits. Never use a correct sidecar bibliography to silently
+atomic workflow; standalone PDF, manually mapped and inline-reference inputs
+surface `bibliography_section`, `bibliography_candidates` and embedded PDF
+`/URI` links (`pdf_links`) to aid review while retaining `review_only=true` and
+`scope_complete` limits. Never use a correct sidecar bibliography to silently
 certify a different reference printed in the original document.
+
+For non-DOI grey literature (blog posts, technical reports, whitepapers,
+datasets without DOIs, slides) that official registries do not index, see the
+**Review-only web-verification lane** in `references/registries.md`: it is
+strictly exploratory and never produces or substitutes for an official registry
+BibTeX export.
 
 For a large manuscript or an explicit resource limit, use `verification_job`
 to check consequential claims' citation identities first and resume within
@@ -211,27 +222,35 @@ Protocol and judge prompt: `references/support.md`. In short:
    citation sentence (one span for a simple assertion); this prevents moved
    or edited claims silently losing their atomic checks. Group attached
    atoms/instances `by_key`.
-   For each cited paper: `fetch_text(id)`
-   (`pdf_path=` for paywalled ones the user has), then
-   `find_passages(id, [every claim citing it])`. If the bibliography pins a
+   For each cited paper: `fetch_text(id)` (`pdf_path=` for a single local PDF,
+   or `pdf_dir=` for a directory of user-supplied paywalled PDFs), then
+   `find_passages(id, [every claim citing it], full_text=true, wrap_untrusted_blocks=true)`
+   (passes the entire coordinate-tagged paper when it fits `max_full_chars`, or
+   falls back to ranked tagged passages; add `general_context=` for manuscript
+   acronyms/shorthand). If the bibliography pins a
    version, pass that same `version` (or versioned identifier) to both tools
    and to `record_support`; never substitute the latest text. An official
    arXiv export that omits the requested version is refused, not repaired
    by hand or silently cited without its pin.
 2. Spawn **one independent judge per paper** with the title, abstract,
-   passages and the claims — never the manuscript's argument. Without
-   `<spawn-subagent>`, judge in a separate pass after all writing is done,
-   passages in front of you, and record `judge: "inline"`.
+   tagged full text or passages and the claims — never the manuscript's
+   argument. For heavily cited papers (> 8 claims), batch at most 8 claims per
+   judge call (`references/support.md`). Without `<spawn-subagent>`, judge in a
+   separate pass after all writing is done, passages in front of you, and
+   record `judge: "inline"`.
 3. `record_support` per attached atom/occurrence with `tex_path`,
    `occurrence_id`, and registered `atom_id` (omit atom_id only for an
    undecomposed sentence outside atomic mode). Always pass the exact original extracted `claim`
-   and `context`, the judge's verdict, verbatim quotes and note. The judge
+   and `context`, the judge's verdict, verbatim `quotes` and/or coordinate
+   `evidence_tags` (`[s, p, sent]` or `[s, p]`, deterministically resolved to
+   verbatim source text and offsets), and `note` (plus optional
+   `directly_verifiable` / `unambiguously_attributed` metadata when applicable). The judge
    must see the full original sentence/context alongside each exact atom;
    support for one atom cannot cover another. Changed claims,
    context, source snapshots or evidence policies require a fresh judgment;
    legacy ledger records without those bindings are stale. A refusal (quote
-   not found, note missing) goes back to the judge with the tool's reason;
-   the writer does not "fix" the quote.
+   not found, invalid tag, note missing) goes back to the judge with the tool's
+   reason; the writer does not "fix" the quote or tag.
 4. Verdicts: SUPPORTS · PARTIAL · UNSUPPORTED · CONTRADICTS · UNVERIFIABLE.
    UNSUPPORTED and CONTRADICTS fail the audit; the fix is a different paper,
    a weaker sentence, or no citation — decided with the user.
@@ -331,13 +350,21 @@ toolbox or investigating compatibility failures.
 Load on demand:
 
 - `references/registries.md` — each registry's coverage, endpoints, auth,
-  measured failure modes, matching thresholds, GitHub repositories,
-  caching, configuration (`ADS_API_TOKEN`, `GITHUB_TOKEN`,
-  `CITE_CHECK_MAILTO`, `CITE_CHECK_CACHE`)
+  measured failure modes, OA full-text cascade, bulk prefetch & titleless refs,
+  deterministic author/venue matching, GitHub repositories, review-only web
+  verification for grey literature, caching, configuration (`ADS_API_TOKEN`,
+  `GITHUB_TOKEN`, `OPENALEX_API_KEY`, `CITE_CHECK_MAILTO`, `CITE_CHECK_CACHE`)
 - `references/support.md` — the claim-support protocol: units, verdict
-  rubric, quote rules, judge independence, judge prompt template, efficiency
-- `references/integration.md` — contract for co-writer / co-scientist and
-  any other caller
+  rubric, quote and coordinate-tag rules (`evidence_tags`, `full_text`,
+  `wrap_untrusted_blocks`, `general_context`, `CLAIMS_PER_CALL = 8`), judge
+  independence, judge prompt template, efficiency
+- `references/engine.md` — engine module layout, runtime validators, static
+  HTML report, and output schemas
+- `references/schemas/` — Draft 2020-12 JSON Schemas with cross-field
+  invariants (`audit.schema.json`, `corrections.schema.json`,
+  `ledger.schema.json`, `extract_cites.schema.json`)
+- `references/integration.md` — contract for co-writer, co-scientist, review
+  skills and any other caller
 - `mcp/server.py` — the toolbox; `mcp/setup_mcp.sh` — idempotent
   per-harness registration; `tests/verify_mcp.sh [--network]` — smoke tests
   on a fixture manuscript with one real-DOI-wrong-title entry, one

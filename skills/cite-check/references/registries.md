@@ -9,10 +9,10 @@ from an export endpoint, never composed.
 | Registry | Coverage | Lookup by | Search | BibTeX export | Full text / abstract | Auth |
 |---|---|---|---|---|---|---|
 | **NASA ADS** | astronomy, astrophysics, physics | bibcode, DOI, arXiv id | fielded (`first_author:`, `year:`, `title:`, `abs:`) — the best for astronomy | `/export/bibtex` (journal macros or abbreviations, author cut-off) | abstract | **token required** |
-| **arXiv** | preprints, all fields | id (batched `id_list`, 50 per call) | `ti:`, `au:`, `submittedDate:` | `arxiv.org/bibtex/<id>` (`@misc`) | HTML (most papers since late 2023, many older) or PDF; abstract | none; 3 s between calls |
-| **Crossref** | every DOI-registered journal/book/proceedings | DOI | `query.bibliographic` + `query.author` + date filter — **noisy** | `/works/<doi>/transform/application/x-bibtex` | abstract sometimes; publisher PDF links (mostly paywalled) | none; `mailto` for the polite pool |
+| **arXiv** | preprints, all fields | id (batched `id_list`, 50 per call) | `ti:`, `au:`, `submittedDate:` | `arxiv.org/bibtex/<id>` (`@misc`) | HTML, PDF, `export.arxiv.org`, or GCS `arxiv-dataset` mirror (strict `vN` pinning); abstract | none; 3 s between calls |
+| **Crossref** | every DOI-registered journal/book/proceedings | DOI (batched `filter=doi:...`, up to 25 per call) | `query.bibliographic` + `query.author` + date filter — **noisy** (also used for titleless refs) | `/works/<doi>/transform/application/x-bibtex` | abstract sometimes; publisher PDF links (mostly paywalled) | none; `mailto` for the polite pool |
 | **DataCite** | datasets, software (Zenodo…) | DOI | — | content negotiation (`Accept: application/x-bibtex`) | description | none |
-| **OpenAlex** | broad graph of works | W-id, DOI | `search=` + year filter | none (→ Crossref/DataCite via DOI) | abstract for many paywalled papers; open-access PDF URLs | none; `mailto` polite pool |
+| **OpenAlex** | broad graph of works | W-id / DOI (batched up to 50 per call) | `search=` (batched Boolean-OR up to 20 titles) + `/autocomplete/works` fallback + year filter | none (→ Crossref/DataCite via DOI) | abstract for many paywalled papers; open-access PDF URLs; Content API (`.pdf`, `.grobid-xml`) | optional `OPENALEX_API_KEY`; `mailto` polite pool |
 | **INSPIRE-HEP** | high-energy physics | arXiv id, DOI, recid | `t "…" and a <surname> and date …` | `?format=bibtex` (INSPIRE keys) | abstract | none |
 | **GitHub** | public software repositories | `owner/repo` (URL, `github:`, `git@github.com:` forms) | repository name/description — **opt-in** (`registries=["github"]`) | none: the repository's software DOI → DataCite/ADS; else `@software` laid out from `CITATION.cff` or the GitHub record (below) | README + description + `CITATION.cff` abstract (basis `readme`) | none; 60 requests/hour, 5000 with a token |
 | **Semantic Scholar** | broad scientific literature | discovery record only | bounded paper search — **opt-in** (`semanticscholar`) | not used; resolve suggested DOI/arXiv through an existing official source | metadata only in this adapter | optional API key; rate limits may apply |
@@ -65,6 +65,136 @@ Google Scholar is not used; this toolbox has no supported API adapter for it.
   field the registry did not supply.
 - **arXiv DOIs** (`10.48550/arXiv.<id>`, minted by DataCite) are folded into the
   arXiv id so a paper never has two identities.
+
+## Bulk prefetch, titleless references and author/venue matching
+
+- **OpenAlex and Crossref bulk prefetch.** When resolving 2 or more DOIs,
+  `_resolve_many` batches lookups via OpenAlex (`filter=doi:d1|d2|…`, up to 50
+  DOIs per call) and Crossref (`filter=doi:…`, up to 25 full works per call so
+  `updated-by` / `update-to` publication-status metadata is preserved), merging
+  OpenAlex `openalex` IDs, `arxiv` IDs, `pdf_urls`, and abstracts into primary
+  Crossref records without changing registry preference (`crossref` >
+  `openalex`) or `UNRESOLVED` vs `NOT_FOUND` honesty. Batches of 2+ OpenAlex
+  `W…` IDs use `filter=openalex_id:…` (up to 50/call). For 2+ ID-less titled
+  entries, `verify_bib` runs batched OpenAlex Boolean-OR title prefetch (up to
+  20 titles/call), strictly re-scoring locally and accepting only `high`
+  confidence hits before falling back to per-entry search.
+- **OpenAlex `/autocomplete/works` fallback.** In `search_citation`, if
+  standard title search returns only low-similarity hits (`max title_similarity
+  < 0.75`), the engine queries `/autocomplete/works` with the first 8 title
+  words (plus full-title fallback), hydrates plausible candidates in a single
+  batched OpenAlex ID call, and re-scores every candidate locally — autocomplete
+  rank is never trusted on its own.
+- **Titleless physics and astronomy references.** Bibliographies in AAS
+  (ApJ/ApJS/ApJL), MNRAS, A&A, and APS styles frequently omit article titles.
+  For titleless entries, `verify_bib` verifies DOI-bearing entries against
+  resolved metadata and searches ID-less entries through Crossref
+  `query.bibliographic` + `query.author` (carrying `volume` and `pages`). A
+  titleless entry is accepted as `VERIFIED` or `FOUND` **only** when
+  deterministic `author_match AND year_match AND (volume_match OR page_match)`
+  uniquely confirms identity with no volume/page contradiction; loose or
+  ambiguous matches stay `PROBABLE` or `UNRESOLVED` (surfaced via
+  `titleless_match` on `verify_bib` rows).
+- **Deterministic author and venue matching.** `text.py` compares authors and
+  venues deterministically without LLM calls:
+  - *Authors:* ASCII transliteration (optional `anyascii` + pure-Python table +
+    NFKD + BibTeX/LaTeX accent decoding), German umlaut expansion (`Müller` ↔
+    `Muller` ↔ `Mueller`), East-Asian surname/given-name swap tolerance (with
+    prefix matching disabled in swapped mode to avoid `John Smith` ↔ `Smith
+    Johnson` false matches), generational/academic suffix stripping (`Jr`, `Sr`,
+    `II`, `III`, `IV`, `V`, `PhD`, `MD`), hyphen-collapsed given names
+    (`Xue-Mei` ↔ `Xuemei`), initial-to-name chunks (`J.K.` ↔ `Joanne K`),
+    full-list comparison supporting trailing and middle `et al.` / `others`
+    wildcards, and braced consortium/organization token-F1 (`Planck
+    Collaboration`, `DESI Collaboration`).
+  - *Venues:* deterministic equivalence table covering ADS journal macros
+    (`\apj`, `\apjs`, `\apjl`, `\mnras`, `\aap`, `\aj`, `\prd`, `\prl`, `\nat`),
+    physics/astronomy and ML/CS conference aliases (`NeurIPS`, `ICML`, `ICLR`,
+    `CVPR`, `ICCV`, `ECCV`, `AAAI`, `ACL`, `EMNLP`, `JMLR`, `TMLR`), and
+    umbrella series (`ICML` ↔ `PMLR`, `ECCV` ↔ `LNCS`) without conflating
+    distinct venues (`ApJ` ≠ `ApJL`, `ICML` ≠ `AISTATS`). `verify_bib` records
+    `author_list_match` and `venue_match`; `lint_bib(verify=true)` emits the
+    advisory `registry-venue-difference` code only when non-preprint venues
+    genuinely disagree.
+
+## Open-access full-text acquisition cascade
+
+`fetch_text` acquires immutable SHA-256 text snapshots in order (stopping at
+the first usable full text while respecting budgets, politeness intervals, and
+extraction quality gates):
+
+1. **Local copies (`pdf_path=` / `text_path=` / `pdf_dir=`).** `pdf_path` or
+   `text_path` loads a specific user-supplied copy. `pdf_dir` scans a directory
+   for missing paywalled PDFs, matching sanitized canonical-ID/key filename
+   stems (strictly respecting `arxiv_version` pins) or high-similarity (≥ 0.85)
+   title-matched `.pdf` filenames, incrementally upgrading the SHA-256 snapshot
+   when a new PDF is dropped in.
+2. **arXiv (with strict `vN` pinning).** Tries arXiv HTML → arXiv PDF →
+   `export.arxiv.org` PDF → pure-HTTP GCS `arxiv-dataset` mirror. When an
+   arXiv version (`vN`) is pinned, **only** that exact `vN` artifact is
+   accepted; the engine never falls back to a newer blob or to non-arXiv OA
+   sources.
+3. **PubMed Central (PMC) OA.** Resolves DOIs/PMIDs to PMCIDs via NCBI
+   `idconv` (`pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/`) and fetches
+   from the PMC OA S3 bucket (`pmc-oa-opendata.s3.amazonaws.com`), preferring
+   clean **JATS XML** (extracted via `pdf_cleaning.extract_jats_xml_text`,
+   excluding `<ref-list>`/`<back>` and avoiding PDF extraction defects) →
+   plain TXT → PDF.
+4. **OpenAlex Content API and Unpaywall.** When `OPENALEX_API_KEY` is set,
+   tries `content.openalex.org/works/<W>.pdf` and `.grobid-xml` (extracted via
+   `pdf_cleaning.extract_grobid_xml_text`), inspecting `x-ratelimit-remaining`
+   and `x-ratelimit-onetime-remaining` to stop cleanly on quota exhaustion
+   without ever leaking the key into logs or diagnostics. When `CITE_CHECK_MAILTO`
+   or `OPENALEX_API_KEY` is set, falls back to OpenAlex OA `pdf_urls` and
+   Unpaywall (`api.unpaywall.org/v2/<doi>`).
+5. **Publisher landing-page PDF metadata.** Deterministic pure-Python HTML
+   parsing (`pdf_cleaning.extract_citation_pdf_urls`) reads
+   `<meta name="citation_pdf_url">`, `bepress_citation_pdf_url`,
+   `eprints.document_url`, PDF `<link>` elements, and article-PDF anchors — no
+   LLM calls.
+6. **Abstract fallback.** When no readable full text is available, caches the
+   registry abstract (`basis="abstract"`).
+
+PDF downloads inspect the `%PDF-` magic header and report explicit failure
+diagnostics distinguishing paywall/HTML landing pages from HTTP 404/403/429
+errors and oversized files. Extracted PDF text passes through deterministic
+cleaning in `pdf_cleaning.py` (HAL/SSRN/ResearchGate cover pages, repeated
+running headers/footers, publisher copyright footers, LaTeX draft line numbers,
+Unicode PUA glyphs, ORCID blocks, and wrapped paragraph-break recovery); every
+applied pass is recorded in `quality["normalization"]`.
+
+## Review-only web-verification lane (grey literature & unindexed citations)
+
+Official academic registries do not index every legitimate source — for
+example, engineering blog posts, model cards and technical reports without
+DOIs, whitepapers, government reports, non-DOI datasets, or slide decks. When
+`verify_bib` / `search_citation` fail on a non-DOI grey-literature reference
+(or when auditing whether an unindexed `NOT_FOUND` / `MISMATCH` entry in an
+external manuscript is genuine grey literature rather than a fabrication),
+follow this strictly bounded **review-only** protocol:
+
+1. **Exhaust official registries first.** Never enter the web-verification lane
+   for a work that belongs in ADS, Crossref, DataCite, INSPIRE, arXiv,
+   OpenAlex, or GitHub.
+2. **Search with exact bibliographic fields.** Query the host's web search (if
+   available) with the claimed title, first author or organization, and year.
+3. **Fetch the actual landing page or PDF.** Never verify from a search snippet
+   or URL slug alone; retrieve the primary document or landing page.
+4. **Verify primary-source identity in the opening lines.** Confirm that both
+   the claimed title and the first author/organization appear in the document's
+   header, title block, or opening lines. **Reject pages that merely cite,
+   summarize, or link to the work** (other papers' reference lists, Wikipedia
+   footnotes, citation aggregators, or broken mirrors).
+5. **Record strictly as exploratory / review-only.** Report the verified
+   landing URL and/or direct PDF URL in review notes (and, if a readable PDF or
+   text copy was fetched locally, pass `pdf_path=` / `text_path=` only for
+   exploratory claim checking).
+
+**Hard boundary:** Web verification never satisfies `policy="submission-ready"`
+and never authorizes composing or hand-typing a `.bib` entry. If the work has
+no official registry export or repository record, keep `<HARD-GATE>` intact:
+report it transparently as unindexed grey literature rather than fabricating a
+registry BibTeX record.
 
 ## GitHub repositories
 
@@ -163,6 +293,7 @@ them explicitly.
 | **contact e-mail** | Crossref's and OpenAlex's "polite pools": faster, more reliable answers | any address you own; it is sent only in the User-Agent / `mailto` parameter of those two APIs |
 | **GitHub token** | 5000 GitHub API requests/hour instead of 60 (≈ 15 repositories on a cold cache) | <https://github.com/settings/personal-access-tokens/new> — fine-grained, public repositories read-only, no permissions; tested against `/rate_limit` before it is kept |
 | **Semantic Scholar API key** | optional authentication for explicitly selected Semantic Scholar discovery searches | <https://www.semanticscholar.org/product/api>; stored as `semanticscholar`, sent only in `x-api-key` |
+| **OpenAlex API key** | enables OpenAlex Content API full-text `.pdf` / `.grobid-xml` downloads (with automatic `x-ratelimit-remaining` quota stop) | <https://openalex.org/>; passed via `OPENALEX_API_KEY` environment variable (never logged or written into diagnostics) |
 
 **Where secrets live.** A token is tested against ADS before it is stored
 (a rejected token is not kept), then written to the OS keychain when there
@@ -185,7 +316,8 @@ convention) → not configured. `ping` reports `ads_token_source` and
 | `ADS_API_TOKEN` (also `ADS_DEV_KEY`, `ADS_TOKEN`) | overrides the stored ADS token for this process |
 | `GITHUB_TOKEN` (also `GH_TOKEN`) | overrides the stored GitHub token for this process |
 | `SEMANTIC_SCHOLAR_API_KEY` (also `S2_API_KEY`) | overrides the stored Semantic Scholar key for opt-in discovery |
-| `CITE_CHECK_MAILTO` | overrides the stored contact address |
+| `OPENALEX_API_KEY` | enables OpenAlex Content API full-text downloads and Unpaywall fallback |
+| `CITE_CHECK_MAILTO` | overrides the stored contact address (polite pool + Unpaywall fallback) |
 | `CITE_CHECK_KEYRING` | `auto` (default): keychain if present, else file · `file`: always the 0600 file · `off`: ignore stored keys, environment only |
 | `CITE_CHECK_CACHE` | cache directory (default `$XDG_CACHE_HOME/cite-check` or `~/.cache/cite-check`) |
 | `CITE_CHECK_TTL_DAYS` | metadata cache lifetime (default 14) |

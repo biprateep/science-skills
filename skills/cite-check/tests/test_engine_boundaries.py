@@ -29,6 +29,8 @@ MODULES = (
     "text",
     "persistence",
     "parsing",
+    "pdf_cleaning",
+    "structure",
     "credentials",
     "transport",
     "registry_clients",
@@ -67,10 +69,10 @@ SCHEMA_DIGESTS = {
         "56d96f6d0d71b91c26565a9f9bc2bd757b8713527307d20f089c08d45d0cbad4"
     ),
     "fetch_text": (
-        "71af13b270b6a70a87003ea22b925ad560f0d648242f8cbc2ff45c39775b1e75"
+        "7844b96522ef5487d3e8e4df98923674b6b97843e5aaf29e953e87d9948c75a0"
     ),
     "find_passages": (
-        "74867d467f5977f9c2d4ca68a8dadd40efadd6d8aeb9c31f2ff6b5d8b752090b"
+        "92944b6e7068cb06edda7ec9169f97b368010371ad74720fb53c9f5a3d0c5332"
     ),
     "ledger_read": (
         "bdb30ed576ff2a09f57bc8c97db9a81e00c1999816af2d656f0d1f765a1e177b"
@@ -82,7 +84,7 @@ SCHEMA_DIGESTS = {
         "a08e3ed81ab89920d7ec41146f410550a78f65b43ca540b5c9e9c046e996a66a"
     ),
     "record_support": (
-        "24fda7b1ba7219ec13f2fb698630bc1f1d15f308876a6bc75acd12b0527070a9"
+        "59a5cf2ab84d1b082451d59cd2a0e3f7a082e3682d1e7f3c449fc1cc91cdd8da"
     ),
     "register_claims": (
         "1d21707c0a2d3cdc685ef5e435a7d7b9cbdbb50199911fe6fae01e3c482e7342"
@@ -133,13 +135,17 @@ PUBLIC_SIGNATURES = {
     "fetch_text": (
         "(identifier: str, pdf_path: str | None = None, text_path: str | "
         "None = None, refresh: bool = False, max_chars: int = 0, "
-        "version: str | None = None) -> dict"
+        "version: str | None = None, pdf_dir: str = '') -> "
+        "dict[str, typing.Any]"
     ),
     "find_passages": (
         "(identifier: str, claims: list[str] | str, k: int = 6, window: "
-        "int = 2, version: str | None = None) -> dict"
+        "int = 2, version: str | None = None, full_text: bool = False, "
+        "max_full_chars: int = 120000, include_tags: bool = True, "
+        "general_context: str = '', wrap_untrusted_blocks: bool = False) "
+        "-> dict[str, typing.Any]"
     ),
-    "ledger_read": ("(workdir: str) -> dict"),
+    "ledger_read": ("(workdir: str) -> dict[str, typing.Any]"),
     "lint_bib": (
         "(bib_path: str, keys: list[str] | None = None, verify: bool = "
         "False) -> dict[str, typing.Any]"
@@ -152,10 +158,14 @@ PUBLIC_SIGNATURES = {
         "None = None, context: str | None = None, version: str | None = "
         "None, tex_path: str | None = None, occurrence_id: str | None = "
         "None, atom_id: str | None = None, proposed_correction: "
-        "ProposedCorrection | None = None) -> dict"
+        "ProposedCorrection | None = None, evidence_tags: list[list[int]] "
+        "| None = None, directly_verifiable: bool | None = None, "
+        "unambiguously_attributed: bool | None = None) -> "
+        "dict[str, typing.Any]"
     ),
     "register_claims": (
-        "(tex_path: str, sentence_id: str, atoms: list[AtomicClaim]) -> dict"
+        "(tex_path: str, sentence_id: str, atoms: list[AtomicClaim]) -> "
+        "dict[str, typing.Any]"
     ),
     "register_input": (
         "(tex_path: str, citations: list[InputCitation], reason: str) -> "

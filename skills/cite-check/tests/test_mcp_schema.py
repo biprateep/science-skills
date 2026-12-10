@@ -111,8 +111,45 @@ class ProtocolSchemaTest(unittest.TestCase):
                     for field in ("start", "end", "citation_ids", "kind", "reason"):
                         self.assertIn(field, atomic_schema)
                     support_fields = schemas["record_support"]["properties"]
-                    for field in ("tex_path", "occurrence_id", "atom_id", "proposed_correction"):
+                    for field in (
+                        "tex_path",
+                        "occurrence_id",
+                        "atom_id",
+                        "proposed_correction",
+                        "evidence_tags",
+                        "directly_verifiable",
+                        "unambiguously_attributed",
+                    ):
                         self.assertIn(field, support_fields)
+                    for opt in (
+                        "evidence_tags",
+                        "directly_verifiable",
+                        "unambiguously_attributed",
+                    ):
+                        self.assertNotIn(
+                            opt, schemas["record_support"]["required"]
+                        )
+                        self.assertIsNone(support_fields[opt]["default"])
+                    fetch_fields = schemas["fetch_text"]["properties"]
+                    self.assertIn("pdf_dir", fetch_fields)
+                    self.assertEqual(fetch_fields["pdf_dir"]["default"], "")
+                    self.assertNotIn("pdf_dir", schemas["fetch_text"]["required"])
+                    passage_fields = schemas["find_passages"]["properties"]
+                    self.assertEqual(
+                        schemas["find_passages"]["required"],
+                        ["identifier", "claims"],
+                    )
+                    self.assertFalse(passage_fields["full_text"]["default"])
+                    self.assertEqual(
+                        passage_fields["max_full_chars"]["default"], 120000
+                    )
+                    self.assertTrue(passage_fields["include_tags"]["default"])
+                    self.assertEqual(
+                        passage_fields["general_context"]["default"], ""
+                    )
+                    self.assertFalse(
+                        passage_fields["wrap_untrusted_blocks"]["default"]
+                    )
                     proposal_schema = json.dumps(schemas["record_support"])
                     for field in ("replacement_text", "rationale", "revise-claim", "replace-citation"):
                         self.assertIn(field, proposal_schema)

@@ -15,7 +15,6 @@ _OWNER_NAMES = {
         "_sentences",
         "_tidy_text",
         "fetch_text",
-        "find_passages",
     ],
     "admin": [
         "_ads_test",
@@ -139,6 +138,7 @@ _OWNER_NAMES = {
         "_support_target",
         "_validated_atoms",
         "_validated_correction",
+        "find_passages",
         "ledger_read",
         "record_support",
         "register_claims",
