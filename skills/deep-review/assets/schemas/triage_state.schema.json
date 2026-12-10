@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://science-skills.local/schemas/deep-review/triage_state.schema.json",
+  "title": "TriageState",
+  "description": "Stateful human-in-the-loop finding triage log (triage_state.json) cleanly separating user actions from persisted disposition states, with anti-sycophancy evidence requirements on disputes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "document_fingerprint", "updated_at", "items"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "document_fingerprint": { "type": "string", "minLength": 8 },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cluster_id", "state", "last_action", "history"],
+        "properties": {
+          "cluster_id": {
+            "type": "string",
+            "pattern": "^F-[0-9]{3}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "ACCEPTED",
+              "FIXED",
+              "DISPUTED",
+              "DISPUTED_UNSUBSTANTIATED",
+              "DEFERRED",
+              "WONTFIX"
+            ]
+          },
+          "last_action": {
+            "type": ["string", "null"],
+            "enum": ["accept", "mark_fixed", "dispute", "defer", "wont_fix", null]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["timestamp", "action", "resulting_state", "rationale"],
+              "properties": {
+                "timestamp": { "type": "string", "format": "date-time" },
+                "action": {
+                  "type": "string",
+                  "enum": ["accept", "mark_fixed", "dispute", "defer", "wont_fix"]
+                },
+                "resulting_state": {
+                  "type": "string",
+                  "enum": [
+                    "OPEN",
+                    "ACCEPTED",
+                    "FIXED",
+                    "DISPUTED",
+                    "DISPUTED_UNSUBSTANTIATED",
+                    "DEFERRED",
+                    "WONTFIX"
+                  ]
+                },
+                "rationale": { "type": "string" },
+                "evidence_ref": {
+                  "type": ["string", "null"],
+                  "description": "Required to move a CRITICAL/MAJOR dispute to DISPUTED rather than DISPUTED_UNSUBSTANTIATED."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

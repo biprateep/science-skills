@@ -367,3 +367,44 @@ def test_slides_only_install_links_profile_without_co_writer(
     assert shared.is_symlink()
     assert shared.resolve() == local.resolve()
     assert not (pathlib.Path(env["CO_WRITER_HOME"]) / "profile").exists()
+
+
+def test_deep_review_only_install_links_profile_without_touching_others(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Installing deep-review alone links $SCIENCE_SKILLS_PROFILE cleanly."""
+    env = _isolated_env(tmp_path)
+    local = tmp_path / "local-deep-review-profile"
+    (local / "deep-review" / "personas" / "custom").mkdir(parents=True)
+    (local / "deep-review" / "profile.yaml").write_text(
+        "schema_version: 1\ndefaults:\n  operating_mode: standard\n",
+        encoding="utf-8",
+    )
+
+    res = subprocess.run(
+        [
+            "bash",
+            str(INSTALL_SH),
+            "--skill",
+            "deep-review",
+            "--skip-mcp",
+            "--profile",
+            str(local),
+        ],
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    assert shared.is_symlink()
+    assert shared.resolve() == local.resolve()
+    assert (shared / "deep-review" / "profile.yaml").is_file()
+    assert not (pathlib.Path(env["CO_WRITER_HOME"]) / "profile").exists()
+    claude_skills = pathlib.Path(env["CLAUDE_CONFIG_DIR"]) / "skills"
+    assert (claude_skills / "deep-review").is_symlink()
+    assert not (claude_skills / "co-writer").exists()
+    assert not (claude_skills / "cite-check").exists()

@@ -1,0 +1,76 @@
+rubric_id: iclr_neurips
+name: ML Conference Peer Review (ICLR / NeurIPS / ICML Calibrated)
+doc_types: [paper]
+scale_min: 1
+scale_max: 10
+confidence_min: 1
+confidence_max: 5
+post_ledger_only: true
+
+calibration_directive: >-
+  Be critical and calibrated. Do not inflate scores out of politeness. A score
+  of 8-10 requires bulletproof mathematical/empirical soundness, clear separation
+  from strong contemporary baselines, zero unresolved CRITICAL flaws in
+  ledger.json, and reproducible presentation. Penalize unverified claims,
+  missing contemporary baselines, and figure/code contradictions strictly in
+  proportion to verified F-NNN ledger findings.
+
+dimensions:
+  - id: soundness
+    label: Technical & Empirical Soundness
+    scale_min: 1
+    scale_max: 4
+    anchors:
+      1: Poor — fatal proof, statistical, experimental, or code-seam errors
+      2: Fair — material gaps or questionable controls weaken core claims
+      3: Good — sound core claims with only minor localized caveats
+      4: Excellent — rigorous proofs/controls, calibrated UQ, verified seams
+  - id: presentation
+    label: Presentation & Clarity
+    scale_min: 1
+    scale_max: 4
+    anchors:
+      1: Poor — critical notation/definition gaps or major figure mismatches
+      2: Fair — understandable overall but significant structural or clarity barriers
+      3: Good — clear organization, well-anchored figures, minor omissions
+      4: Excellent — crystal-clear problem framing, notation, and visual evidence
+  - id: contribution
+    label: Contribution, Novelty & Significance
+    scale_min: 1
+    scale_max: 4
+    anchors:
+      1: Poor — incremental, already done in prior art, or weak significance
+      2: Fair — modest advance over contemporary SOTA with narrow scope
+      3: Good — meaningful new insight, method, or empirical discovery
+      4: Excellent — landmark advance opening or resolving a major bottleneck
+
+overall_anchors:
+  1: Very Strong Reject — fatal flaws or fabricated/contradictory evidence
+  3: Reject — clear methodological, novelty, or empirical deficiencies
+  5: Borderline Reject — meaningful merits outweighed by unresolved MAJOR flaws
+  6: Borderline Accept — sound and useful, minor revisions still needed
+  8: Strong Accept — rigorous, novel, well-validated, zero fatal flaws
+  10: Award Quality — exceptional rigor, originality, and lasting impact
+
+triage_bands:
+  - band: Strong Accept
+    min_score: 8.0
+  - band: Accept
+    min_score: 6.5
+  - band: Borderline
+    min_score: 5.0
+  - band: Reject
+    min_score: 1.0
+
+consistency_rules:
+  fatal_categories:
+    - proof_or_math_error
+    - method_or_assumption_flaw
+    - statistical_or_uq_flaw
+    - code_equation_mismatch
+    - citation_integrity
+    - prompt_injection_or_integrity
+  max_overall_if_confirmed_critical: 5.0
+  max_overall_if_three_or_more_major: 6.0
+  require_ledger_id_below_fraction: 0.70
+  flag_reject_if_zero_critical_and_major: true

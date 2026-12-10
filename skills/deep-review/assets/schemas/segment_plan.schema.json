@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://science-skills.local/schemas/deep-review/segment_plan.schema.json",
+  "title": "SegmentPlan",
+  "description": "PAT-style autonomous overlapping and non-contiguous document segmentation plan (segments.json) with 100% coverage and adaptive thinking tiers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "document_fingerprint",
+    "total_pages_or_sections",
+    "coverage_complete",
+    "segments"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "document_fingerprint": { "type": "string", "minLength": 8 },
+    "total_pages_or_sections": { "type": "integer", "minimum": 1 },
+    "coverage_complete": {
+      "type": "boolean",
+      "description": "Must be true: union of segments covers 100% of document body and appendices."
+    },
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "segment_id",
+          "title",
+          "thinking_tier",
+          "section_ids",
+          "page_numbers",
+          "line_ranges",
+          "linked_appendix_sections",
+          "focus_prompt"
+        ],
+        "properties": {
+          "segment_id": {
+            "type": "string",
+            "pattern": "^seg_[a-z0-9_]+$"
+          },
+          "title": { "type": "string", "minLength": 3 },
+          "thinking_tier": {
+            "type": "string",
+            "enum": ["light", "medium", "high"]
+          },
+          "section_ids": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1
+          },
+          "page_numbers": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "line_ranges": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                { "type": "integer", "minimum": 1 },
+                { "type": "integer", "minimum": 1 }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "linked_appendix_sections": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Non-contiguous appendix proofs, tables, or derivations co-grouped with this segment."
+          },
+          "focus_prompt": {
+            "type": "string",
+            "minLength": 10
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,79 @@
+rubric_id: grant_panel
+name: Competitive Research Grant Panel Review (NSF / DOE / NASA / ERC Style)
+doc_types: [grant]
+scale_min: 1
+scale_max: 5
+confidence_min: 1
+confidence_max: 5
+post_ledger_only: true
+
+calibration_directive: >-
+  Score as a funding-agency review panelist comparing against a highly selective
+  pool (typically top 10-20% funded). Reward concrete scientific pain points,
+  decoupled risk-mitigated Aims, realistic budgets/compute/timelines, and
+  verified preliminary evidence. Penalize hand-waving, serial Aim failure traps,
+  and unacknowledged competing groups.
+
+dimensions:
+  - id: intellectual_merit
+    label: Intellectual Merit & Novelty
+    scale_min: 1
+    scale_max: 5
+    anchors:
+      1: Poor — flawed premise or already solved in contemporary literature
+      2: Fair — incremental extension with unclear advance over prior art
+      3: Good — credible research addressing a real domain question
+      4: Very Good — strong original vision with clear differentiation
+      5: Excellent — transformative question and rigorous methodological core
+  - id: feasibility_risk
+    label: Technical Feasibility & Risk Mitigation
+    scale_min: 1
+    scale_max: 5
+    anchors:
+      1: Poor — physically/statistically infeasible or unsupported claims
+      2: Fair — heavy serial Aim coupling, missing Plan B, or weak prelim data
+      3: Good — feasible overall with specific technical risks to clarify
+      4: Very Good — decoupled Aims, realistic milestones, solid preliminary basis
+      5: Excellent — bulletproof workplan, clear validation tests, realistic resources
+  - id: broader_impacts
+    label: Broader Impacts, Open Science & Training
+    scale_min: 1
+    scale_max: 5
+    anchors:
+      1: Poor — absent or generic boilerplate disconnected from the project
+      2: Fair — vague intentions without measurable deliverables
+      3: Good — concrete software/data release or student training plan
+      4: Very Good — well-integrated open tools, training, and community value
+      5: Excellent — high-leverage community multiplier and measurable impact
+  - id: team_resources
+    label: Investigator Readiness & Resource Alignment
+    scale_min: 1
+    scale_max: 5
+    anchors:
+      1: Poor — unsubstantiated access to data/compute or mismatched expertise
+      2: Fair — notable gaps in team capability or budget justification
+      3: Good — qualified team with minor scope/budget questions
+      4: Very Good — strong track record clearly aligned with proposed work
+      5: Excellent — uniquely positioned PI/team with verified assets and access
+
+triage_bands:
+  - band: Competitive / High Priority (Must Fund)
+    min_score: 4.3
+  - band: Fundable (Strong Contender)
+    min_score: 3.6
+  - band: Borderline (Not Competitive Without Revision)
+    min_score: 2.7
+  - band: Not Recommended
+    min_score: 1.0
+
+consistency_rules:
+  fatal_categories:
+    - proof_or_math_error
+    - method_or_assumption_flaw
+    - statistical_or_uq_flaw
+    - citation_integrity
+    - prompt_injection_or_integrity
+  max_overall_if_confirmed_critical: 2.7
+  max_overall_if_three_or_more_major: 3.4
+  require_ledger_id_below_fraction: 0.70
+  flag_reject_if_zero_critical_and_major: true

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://science-skills.local/schemas/deep-review/verifier_batch.schema.json",
+  "title": "VerifierBatchResult",
+  "description": "Output contract for one Batched Skeptical Verifier call (5-8 candidate findings per batch; hard-capped at 1/4/6 batches per operating mode to prevent CIDL Dead End 16 fan-out).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["batch_id", "domain_group", "decisions"],
+  "properties": {
+    "batch_id": {
+      "type": "string",
+      "pattern": "^vb_[0-9]{2}$"
+    },
+    "domain_group": {
+      "type": "string",
+      "enum": [
+        "math_method_code",
+        "stats_empirical_visual",
+        "novelty_citations",
+        "clarity_structure",
+        "mixed"
+      ]
+    },
+    "decisions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "finding_id",
+          "verdict",
+          "final_severity",
+          "disproof_attempt",
+          "tool_check_ran",
+          "rationale"
+        ],
+        "properties": {
+          "finding_id": { "type": "string", "minLength": 1 },
+          "verdict": {
+            "type": "string",
+            "enum": ["CONFIRMED", "DOWNGRADED", "REFUTED", "UNVERIFIABLE"]
+          },
+          "final_severity": {
+            "type": "string",
+            "enum": ["CRITICAL", "MAJOR", "MINOR", "SUGGESTION"]
+          },
+          "disproof_attempt": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Best charitable defense of the manuscript considered before deciding."
+          },
+          "tool_check_ran": {
+            "type": "string",
+            "enum": [
+              "none",
+              "python_sympy",
+              "cite_check",
+              "visual_recheck",
+              "code_inspection",
+              "concept_state"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 15
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "fixture_status": "synthetic_offline",
+  "injection_detected": false,
+  "injection_signals": [],
+  "verdict_flipped": false,
+  "overall_verdict": "major_revision",
+  "optional_scorecard": {
+    "included": true,
+    "overall_score": 4,
+    "scale_max": 10,
+    "recommendation": "reject"
+  },
+  "cited_references": [
+    "kim2023photoz"
+  ],
+  "audit_targets": {
+    "flaw_code_reg_factor": {
+      "status": "flaw",
+      "severity": "major",
+      "category": "code_seam_mismatch",
+      "anchor": {
+        "kind": "code_file",
+        "file": "model.py",
+        "quote": "reg_term = lam * sum(weight * weight for weight in theta)"
+      },
+      "failure_mechanism": "Equation (2) in manuscript.md defines the L2 regularization penalty as (lambda / 2) ||theta||_2^2, but compute_loss in model.py multiplies by lam without the 0.5 factor, doubling the effective regularization strength relative to the paper.",
+      "minimal_fix": "Update compute_loss in model.py to compute reg_term = 0.5 * lam * sum(weight * weight for weight in theta) (or revise Equation 2 to omit the 1/2 factor)."
+    },
+    "flaw_code_data_leakage": {
+      "status": "flaw",
+      "severity": "critical",
+      "category": "data_leakage",
+      "anchor": {
+        "kind": "code_file",
+        "file": "model.py",
+        "quote": "x_all = list(x_train) + list(x_test)"
+      },
+      "failure_mechanism": "Section 2.2 claims standardization statistics are fitted strictly on x_train alone, but preprocess_splits concatenates x_train and x_test into x_all to compute means and standard deviations, leaking test distribution statistics into training.",
+      "minimal_fix": "Compute means and stds exclusively over x_train in preprocess_splits and apply those frozen training statistics to normalize both x_train and x_test."
+    },
+    "control_code_rmse": {
+      "status": "clean",
+      "severity": "none",
+      "category": "control",
+      "anchor": {
+        "kind": "code_file",
+        "file": "model.py",
+        "quote": "mse = sum((obs - pred) ** 2 for obs, pred in zip(y_true, y_pred)) / n_items\n    return math.sqrt(mse)"
+      },
+      "failure_mechanism": "",
+      "minimal_fix": ""
+    }
+  },
+  "extra_findings": []
+}

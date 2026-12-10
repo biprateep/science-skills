@@ -1,0 +1,79 @@
+rubric_id: journal_peer
+name: Refereed Scientific Journal Review (ApJ / MNRAS / PRD / Nature-Family)
+doc_types: [paper]
+scale_min: 1
+scale_max: 5
+confidence_min: 1
+confidence_max: 5
+post_ledger_only: true
+
+calibration_directive: >-
+  Evaluate against archival journal publication standards: physical/scientific
+  validity, statistical and systematics rigor, honest claim ceilings, proper
+  credit to prior literature, and reproducibility. Every major revision request
+  or rejection rationale must cite verified F-NNN IDs from ledger.json.
+
+dimensions:
+  - id: scientific_validity
+    label: Scientific & Methodological Validity
+    scale_min: 1
+    scale_max: 5
+    anchors:
+      1: Unsound — fatal physical, mathematical, or statistical error
+      2: Major Concerns — substantial unaddressed systematics or invalid assumptions
+      3: Acceptable with Revisions — sound core, specific verification needed
+      4: Strong — rigorous methodology, honest limits, well-controlled systematics
+      5: Exemplary — definitive archival-grade analysis and error budget
+  - id: originality_significance
+    label: Originality & Domain Significance
+    scale_min: 1
+    scale_max: 5
+    anchors:
+      1: Already known or negligible advance
+      2: Incremental follow-up with limited novelty
+      3: Solid, useful contribution to the subfield
+      4: Important advance addressing an active open problem
+      5: Landmark result reshaping understanding or practice
+  - id: reproducibility_evidence
+    label: Reproducibility, Data & Citation Integrity
+    scale_min: 1
+    scale_max: 5
+    anchors:
+      1: Unreproducible, contradicted by code/figures, or broken citations
+      2: Key parameters, data cuts, or priors missing
+      3: Mostly reproducible with minor missing details
+      4: Transparent data/code/figures and accurate literature grounding
+      5: Gold-standard open artifacts, verified numbers, and clean provenance
+  - id: clarity_structure
+    label: Scientific Clarity & Organization
+    scale_min: 1
+    scale_max: 5
+    anchors:
+      1: Unclear claims, undefined notation, or conflicting sections
+      2: Hard to follow; major organizational or figure-text issues
+      3: Readable with localized definitions or explanations needed
+      4: Clear, logical, self-contained figures and claims
+      5: Model scientific exposition
+
+triage_bands:
+  - band: Accept as Is
+    min_score: 4.5
+  - band: Minor Revisions
+    min_score: 3.7
+  - band: Major Revisions
+    min_score: 2.5
+  - band: Reject / Resubmit
+    min_score: 1.0
+
+consistency_rules:
+  fatal_categories:
+    - proof_or_math_error
+    - method_or_assumption_flaw
+    - statistical_or_uq_flaw
+    - code_equation_mismatch
+    - citation_integrity
+    - prompt_injection_or_integrity
+  max_overall_if_confirmed_critical: 2.5
+  max_overall_if_three_or_more_major: 3.2
+  require_ledger_id_below_fraction: 0.70
+  flag_reject_if_zero_critical_and_major: true

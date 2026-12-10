@@ -1,6 +1,6 @@
 # Science Skills
 
-This repository contains a collection of AI agent skills tailored for scientific research: brainstorming, mathematical derivation, prototyping, code style, publication figures, presentation slides, citation integrity and paper writing.
+This repository contains a collection of AI agent skills tailored for scientific research: brainstorming, mathematical derivation, prototyping, code style, publication figures, presentation slides, citation integrity, technical peer review and paper writing.
 
 ## Note on Customization
 
@@ -11,8 +11,8 @@ This repository contains a collection of AI agent skills tailored for scientific
 ## Agent Compatibility
 
 Every skill here is **harness-agnostic**: a single `SKILL.md` runs on **Claude
-Code**, **OpenAI Codex**, **Google Antigravity** and other harnesses. The two
-that ship an MCP toolbox (`co-scientist`, `cite-check`) carry a *Harness
+Code**, **OpenAI Codex**, **Google Antigravity** and other harnesses. The three
+that ship an MCP toolbox (`co-scientist`, `cite-check`, `deep-review`) carry a *Harness
 Adapter* — a capability map at the top of the skill that the agent resolves to
 its own tools at runtime, with a CLI fallback that runs the same code. The
 others (`code-style`, `co-writer`, `jupytext`, `plot-style`, `slides-style`,
@@ -68,8 +68,8 @@ The script does five things, and skips whatever this machine does not have:
    | **OpenAI Codex, all skills** | one symlink `~/.agents/skills/science-skills` → `skills/` | automatically |
    | **OpenAI Codex, selected skills** | per-skill symlinks in `~/.agents/skills/<name>` | rerun with the desired selection |
 
-2. **Builds and registers the MCP toolboxes** that selected skills ship (co-scientist's
-   and cite-check's): one `.venv` per toolbox, then an entry in Claude Code
+2. **Builds and registers the MCP toolboxes** that selected skills ship (`co-scientist`,
+   `cite-check`, and `deep-review`): one `.venv` per toolbox, then an entry in Claude Code
    (user-scope `~/.claude.json`), OpenAI Codex (`~/.codex/config.toml`) and Antigravity
    (`~/.gemini/config/mcp_config.json`, read by the app, the IDE and the `agy`
    CLI alike). This step needs the network and takes a minute — pass
@@ -89,12 +89,14 @@ The script does five things, and skips whatever this machine does not have:
    `--skip-keys` skips them explicitly. Enter or change keys later with
    `bash skills/cite-check/mcp/setup_mcp.sh --keys`.
 
-4. **Sets up your private profile** (when `co-writer`, `slides-style` or
-   `slides-animated` is installed). The skills here are general purpose;
+4. **Sets up your private profile** (when `co-writer`, `slides-style`,
+   `slides-animated` or `deep-review` is installed). The skills here are general purpose;
    what is yours lives outside this repository, in one private git
    repository with a folder per skill: `co-writer/` (your voice: a core plus
-   one overlay per genre) and `slides/` (your name line, email, affiliation,
-   logos, headshots, hero images and template deck). It is cloned or linked
+   one overlay per genre), `slides/` (your name line, email, affiliation,
+   logos, headshots, hero images and template deck) and `deep-review/`
+   (optional named reviewer personas, custom rubrics and saved CLI backend
+   presets). It is cloned or linked
    at `~/.science-skills/profile/` (or `$SCIENCE_SKILLS_PROFILE`), and
    co-writer's `~/.co-writer/profile/` points at it. Interactively, enter a
    local path or private git repo URL (and optional branch), or press Enter
@@ -167,12 +169,12 @@ Antigravity, so start a new session before looking for them (Claude Code also
 picks up skill edits inside a running session). To confirm the install took:
 
 ```sh
-ls -l ~/.claude/skills                     # one symlink per skill into this repo
-claude mcp list | grep -E 'co-scientist|cite-check'   # ✔ Connected
-codex mcp list | grep -E 'co-scientist|cite-check'    # enabled
+ls -l ~/.claude/skills                                            # one symlink per skill into this repo
+claude mcp list | grep -E 'co-scientist|cite-check|deep-review'   # ✔ Connected
+codex mcp list | grep -E 'co-scientist|cite-check|deep-review'    # enabled
 ```
 
-In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/co-writer`,
+In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/deep-review`, `/co-writer`,
 `/code-style`, `/jupytext`, `/plot-style`, `/slides-style` and `/slides-animated` should appear; in Codex they are
 listed to the agent and can be named in a prompt (`$co-scientist`, …); in
 Antigravity the skills show up in the skills menu.
@@ -304,8 +306,44 @@ bibliography actually fails:
   mismatched entries, and unsupported or unjudged claims, and writes a
   Markdown report.
 - **MCP Toolbox** (`skills/cite-check/mcp/`), installed and registered by
-  `scripts/install.sh`; `co-writer` and `co-scientist` are meant to call it
+  `scripts/install.sh`; `co-writer`, `co-scientist` and `deep-review` are meant to call it
   rather than verify citations themselves (`references/integration.md`).
+
+### Deep Review (`skills/deep-review`)
+Evidence-first, multi-perspective peer review and technical auditing for
+scientific manuscripts, grant proposals, book chapters/tutorials, and faculty
+job applications:
+- **Segmented deep internal verification**: partitions full manuscripts
+  (including appendices) into overlapping, non-contiguous logical segments with
+  adaptive thinking tiers (`light` / `medium` / `high`) while keeping full-document
+  context and scanning for hidden-text / white-on-white prompt injections.
+- **External literature & competitor scouting**: runs a cutoff-enforced topical
+  discovery adapter (OpenAlex, arXiv, optional Semantic Scholar) for ScholarPeer-style
+  Domain Narratives and Adversarial Baseline Scouting, while delegating 100% of
+  citation existence, retraction, full-text, and claim-support auditing—and
+  verification of every suggested missing reference—to **`cite-check`**.
+- **Multimodal figures & companion-code seams**: renders PDF pages and cropped
+  figure/table PNGs (`pypdfium2` + `pillow`) to catch visual-vs-prose
+  contradictions, and inspects companion repositories (`ast` + safe SymPy
+  symbolic/dimensional checks) to catch equation-vs-code seams (such as
+  detached gradients, missing normalization factors, or train/test leakage).
+- **Orthogonal blind persona packs**: ships generic public worldview archetypes
+  for `paper/`, `grant/`, `book_chapter/` (CIDL-evolved Student/Scientist/Practitioner
+  authority model), and `faculty_app/` (distilled R1 committee archetypes), with
+  private named persona and rubric overrides loaded from
+  `$SCIENCE_SKILLS_PROFILE/deep-review/`. Never certifies prose voice.
+- **Batched Skeptical Verifier & anti-committee-soup synthesis**: deterministically
+  checks anchors, clusters duplicates, runs hard-capped hostile disproof batches
+  (`1 / 4 / 6` calls across `Fast` / `Standard` / `Exhaustive` modes) to cut
+  false positives, preserves genuine persona disagreements, and defaults to
+  evidence-first critique (`CRITICAL` / `MAJOR` / `MINOR` / `SUGGESTION`) with
+  opt-in post-ledger calibrated venue scoring and a stateful HITL triage queue.
+- **Hybrid execution & interactive scoping**: declarative 3-round `<ask-user>`
+  questionnaire (`get_review_questionnaire` / `configure_review`) supporting
+  host-native subagents and/or parallel stateless multi-CLI/HTTP worker panels
+  (`agy`, `claude`, `codex`, OpenAI-compatible HTTP) behind a dual-mode
+  14-tool **MCP Toolbox** (`skills/deep-review/mcp/`), plus offline CI evals
+  and a checkpointed `B0–B3` public benchmark harness (`skills/deep-review/evals/`).
 
 ### Co-Writer (`skills/co-writer`)
 Writes and rewrites prose in the author's own voice — from rough notes, an
@@ -630,6 +668,134 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   (BSD-3-Clause; client lifecycle, resource limits, and proxy/TLS settings in
   `references/acquisition-efficiency.md`), **[pypdf](https://pypdf.readthedocs.io/)**
   (BSD-3-Clause), and **[PyYAML](https://pyyaml.org/)** (MIT).
+
+### Deep Review (`skills/deep-review`)
+
+- **Google PAT & Deep Review** — R. Jayaram, S. Tyler, D. Woodruff, C. Cortes,
+  Y. Matias, V. Mirrokni & V. Cohen-Addad (2026), *"Towards Automating
+  Scientific Review with Google's Paper Assistant Tool"*,
+  [arXiv:2606.28277](https://arxiv.org/abs/2606.28277); R. Jayaram &
+  V. Cohen-Addad (2026),
+  [*"Analyzing technical documents with Deep Review"*](https://research.google/blog/analyzing-technical-documents-with-deep-review/)
+  (Google Research blog, Oct 14, 2026); and the public
+  [Deep Review v1 REST Discovery API](https://deepreview.googleapis.com/$discovery/rest?version=v1)
+  (revision `20261209`): architectural blueprint for overlapping/non-contiguous
+  document segmentation, adaptive thinking tiers, evidence-first non-scoring
+  critique posture, 4-tier severity taxonomy (`CRITICAL` / `MAJOR` / `MINOR` /
+  `SUGGESTION`), and polymorphic document anchoring (design inspiration only;
+  **no proprietary Google code copied**).
+- **ScholarPeer** — P. Goyal, M. Parmar, Y. Song, H. Palangi, T. Pfister &
+  J. Yoon (2026), *"ScholarPeer: A Context-Aware Multi-Agent Framework for
+  Automated Peer Review"*,
+  [arXiv:2601.22638](https://arxiv.org/abs/2601.22638) (CC BY 4.0), and the
+  author's local prototype
+  **[biprateep/OpenScholarPeer](https://github.com/biprateep/OpenScholarPeer)**:
+  informed the cutoff-enforced external literature expansion, Sub-Domain
+  Historian narrative, Adversarial Baseline/Competitor Scout, and multi-aspect
+  Q&A interrogation stream.
+- **Automated peer-review verification, safety & benchmark literature**:
+  - **TreeReview** — Y. Chang et al. (2025), *"TreeReview: A Dynamic Tree of
+    Questions Framework for Deep and Efficient LLM-based Scientific Peer
+    Review"*, [arXiv:2506.07642](https://arxiv.org/abs/2506.07642): dynamic
+    question decomposition informing targeted verification prompts.
+  - **PaperAudit-Bench** — Tu et al. (2026), *"PaperAudit-Bench: Benchmarking
+    Error Detection in Research Papers for Critical Automated Peer Review"*,
+    [arXiv:2601.19916](https://arxiv.org/abs/2601.19916)
+    ([TU2021/PaperAudit](https://github.com/TU2021/PaperAudit),
+    **CC-BY-NC-SA-4.0**): evidence-first flaw-detection taxonomy and opt-in
+    research benchmark target (guarded by `--allow-noncommercial`; never
+    bundled into MIT `science-skills`).
+  - **DeepReviewer 2.0** (2026), *"DeepReviewer 2.0: A Traceable Agentic System
+    for Auditable Scientific Peer Review"*,
+    [arXiv:2604.09590](https://arxiv.org/abs/2604.09590)
+    ([ResearAI/DeepReviewer-v2](https://github.com/ResearAI/DeepReviewer-v2)):
+    informed the strict Claim–Evidence–Risk ledger contract.
+  - **SPOT** — G. Son et al. (2025),
+    [arXiv:2505.11855](https://arxiv.org/abs/2505.11855)
+    ([guijinSON/SPOT](https://github.com/guijinSON/SPOT),
+    [amphora/SPOT-MetaData](https://huggingface.co/datasets/amphora/SPOT-MetaData),
+    **CC-BY-4.0**, open/ungated): retraction/errata-grade stress-test benchmark
+    for `nightly` / `weekly` / `release` tiers (dual-reported as full 83-paper
+    strict Recall+Precision and PAT's 26-paper Math/CS slice).
+  - **SciCoQA** — T. Baumgärtner & I. Gurevych (ACL 2026),
+    [arXiv:2601.12910](https://arxiv.org/abs/2601.12910)
+    ([UKPLab/scicoqa](https://github.com/UKPLab/scicoqa),
+    [HF UKPLab/scicoqa](https://huggingface.co/datasets/UKPLab/scicoqa),
+    **CC-BY-4.0** data / **Apache-2.0** code, open/ungated): 92 real and 543
+    synthetic paper–code discrepancies with versioned arXiv PDFs and pinned
+    GitHub commits, used in `nightly` / `weekly` / `release` tiers to validate
+    `audit_code_seams`.
+  - **FLAWS** — Xi, Rao, Payan & Shah (2025),
+    [arXiv:2511.21843](https://arxiv.org/abs/2511.21843)
+    ([xasayi/FLAWS](https://github.com/xasayi/FLAWS),
+    [HF xasayi/FLAWS](https://huggingface.co/datasets/xasayi/FLAWS), academic /
+    upstream LaTeX licenses): 713 paper–error `.tex` pairs used in `weekly` /
+    `release` tiers for LaTeX ingestion and `Accuracy@10` flaw localization.
+  - **PRISM** — Loc et al. (2026), *"PRISM: A Multi-Dimensional Benchmark for
+    Evaluating LLM Peer Reviewers"*,
+    [arXiv:2605.26730](https://arxiv.org/abs/2605.26730)
+    ([prism-benchmark.github.io](https://prism-benchmark.github.io/)): holistic
+    4-axis review quality benchmark and empirical motivation for specialized
+    perspectives.
+  - **PRISMM-Bench** — Selch et al. (2025),
+    [arXiv:2510.16505](https://arxiv.org/abs/2510.16505)
+    ([da-luggas/prismm-bench](https://github.com/da-luggas/prismm-bench),
+    [wlin21at/PRISMM-Bench](https://huggingface.co/datasets/wlin21at/PRISMM-Bench),
+    **Apache-2.0**, HF-gated requiring `HF_TOKEN`): multimodal figure/table/text
+    inconsistency benchmark motivating `render_visuals` and `visual_audit`.
+  - **REVIEWARENA-EVAL**
+    ([Samarth0710/reviewarena](https://huggingface.co/datasets/Samarth0710/reviewarena),
+    **CC-BY-4.0**, open/ungated with inlined OCR Markdown): opt-in venue scoring
+    calibration benchmark (`weekly` / `release` tiers) and motivation for
+    deterministic score–rationale consistency linting. *(Note:
+    `WestlakeNLP/DeepReview-13K` and `Review-5K` were evaluated and explicitly
+    excluded from automated continuous testing because their custom licenses
+    prohibit real-world peer review use.)*
+  - **AuditOwl** — Iversen et al. (2026), *"Evaluating the evidence trace of
+    NeurIPS 2025 contributions with agentic code auditing"* (OpenReview), and
+    **To Err Is Human** — F. Bianchi et al. (2025),
+    [arXiv:2512.05925](https://arxiv.org/abs/2512.05925): motivated companion
+    code-to-paper seam auditing (`audit_code_seams`) and safe symbolic/numeric
+    checks.
+  - **ICLR 2025 RCT** — N. Thakkar et al. (2025), *"Can LLM feedback enhance
+    review quality? A randomized study of 20K reviews at ICLR 2025"*,
+    [arXiv:2504.09737](https://arxiv.org/abs/2504.09737): motivated mandatory
+    location + failure-mechanism + minimal-fix specificity.
+  - **Prompt-injection & peer-review risk studies** — R. Ye et al. (2024),
+    *"Are We There Yet? Revealing the Risks of Utilizing Large Language Models
+    in Scholarly Peer Review"*,
+    [arXiv:2412.01708](https://arxiv.org/abs/2412.01708): motivated
+    `<untrusted_manuscript>` quarantine, hidden/tiny/white-text PDF scanning,
+    and the prompt-injection canary evaluation suite.
+- **[biprateep/we-have-alphaevolve-at-home](https://github.com/biprateep/we-have-alphaevolve-at-home)**
+  (`v0.3.0`, Apache 2.0): ported and generalized the stateless isolated CLI/HTTP
+  model-calling layer (`mcp/deep_review_engine/llm/`, hardened for Python 3.10+
+  with `tomlkit`, thread-safe immutable `LLMRequest`, `agy` `>32 KiB`
+  `stream-json` stdin routing, and multimodal staging) and the declarative
+  multi-round `<ask-user>` multiple-choice questionnaire pattern
+  (`questionnaire.py`).
+- **[biprateep/conceptual_intro_to_deep_learning](https://github.com/biprateep/conceptual_intro_to_deep_learning)**
+  (`docs/READERS.md`, `.claude/agents/student-reader.md`, `docs/ARCHAEOLOGY.md`,
+  and historical `archive/REVIEWER_PERSONAS.md`): supplied the orthogonal reader
+  authority hierarchy, anti-committee-soup arbitration rules, bounded batched
+  verifier cap (Dead End 16), and the empirical rule prohibiting AI prose/voice
+  self-certification.
+- **Author's local `faculty-blind-review` & seam-audit prototypes**: distilled
+  into the public generic `assets/personas/faculty_app/` archetypes (with zero
+  living-person names in the public repository), the 2-stage objective-dossier
+  $\to$ blind-persona workflow, and the equation-vs-code seam checklist.
+- **Antigravity Teamwork Document Review & `scientific-literature` citation
+  patterns** ([antigravity.google/docs/teamwork](https://antigravity.google/docs/teamwork/)):
+  architectural inspiration for two-phase scoping, adversarial verification
+  gates, `(section, paragraph, sentence)` coordinate maps, and untrusted-text
+  XML escaping (**design inspiration only; no proprietary code copied**).
+- **Runtime Python dependencies** (`skills/deep-review/mcp/requirements.txt`):
+  **[pypdfium2](https://github.com/pypdfium2-team/pypdfium2)** (Apache 2.0 /
+  BSD-3-Clause), **[Pillow](https://python-pillow.org/)** (HPND / MIT-CMU),
+  **[pypdf](https://pypdf.readthedocs.io/)** (BSD-3-Clause),
+  **[SymPy](https://www.sympy.org/)** (BSD-3-Clause),
+  **[PyYAML](https://pyyaml.org/)** (MIT), and
+  **[tomlkit](https://github.com/python-poetry/tomlkit)** (MIT).
 
 ### Co-Writer (`skills/co-writer`)
 

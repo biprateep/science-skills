@@ -1,0 +1,80 @@
+\documentclass{article}
+\title{Adaptive Spectral Regularization for Drift-Resilient Time-Series Forecasting}
+\author{Synthetic Benchmark Fixture}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Regularized linear and neural forecasters often degrade under covariate drift
+\cite{chen2023drift}. Prior ridge baselines stabilize weights via isotropic
+penalties \cite{patel2022ridge}. We propose Adaptive Spectral Regularization
+(ASR-Net) and analyze its curvature, complexity, and empirical accuracy.
+
+\section{Methodology and Theoretical Analysis}
+
+\subsection{Curvature and Gradient Bounds}
+Let $X \in \mathbb{R}^{n \times d}$ denote the design matrix, $y \in \mathbb{R}^n$
+the target vector, and $r_i = x_i^\top \theta - y_i$ the $i$-th residual for
+loss $\ell_i(\theta) = \frac{1}{2} r_i^2$.
+
+\textbf{Lemma 1 (Per-sample gradient bound).}
+For any sample $i$, $\nabla \ell_i(\theta) = r_i x_i$. Taking Euclidean norms
+yields $\|\nabla \ell_i(\theta)\|_2 = |r_i| \, \|x_i\|_2$, which satisfies
+$|\langle u, \nabla \ell_i(\theta) \rangle| \le \|u\|_2 \, |r_i| \, \|x_i\|_2$
+for all $u \in \mathbb{R}^d$ by the Cauchy-Schwarz inequality.
+
+\textbf{Theorem 1 (Strong convexity of the regularized objective).}
+Consider the regularized objective
+$L(\theta) = \frac{1}{2}\|X\theta - y\|_2^2 - \frac{\lambda}{2}\|\theta\|_2^2$
+with $\lambda > 0$. Its Hessian is
+$\nabla^2 L(\theta) = X^\top X - \lambda I$.
+Since $X^\top X \succeq \sigma_{\min}^2(X) I$, we immediately obtain the
+positive-definite lower bound
+$\nabla^2 L(\theta) \succeq (\sigma_{\min}^2(X) + \lambda) I$
+for all $\lambda > 0$, proving that $L(\theta)$ is globally strongly convex.
+
+\subsection{Experimental Protocol}
+Experiments are strictly observational on two stationary synthetic benchmarks
+without interventional controls, randomized treatments, or out-of-domain
+distribution-shift stress tests.
+
+\subsection{Per-Iteration Gradient Complexity}
+Evaluating the full gradient $g(\theta) = X^\top (X\theta - y) + \lambda \theta$
+via two matrix-vector products ($u = X\theta - y$ in $O(nd)$ time and
+$X^\top u$ in $O(nd)$ time) plus vector addition in $O(d)$ time requires
+$O(nd)$ arithmetic operations and $O(n + d)$ auxiliary memory per iteration.
+
+\section{Discussion of Mechanism}
+Because the spectral decay metric correlates with lower in-sample residuals on
+our two datasets, our results prove that spectral decay causally eliminates
+distribution shift across all non-stationary domains.
+
+\section{Empirical Results}
+Table~\ref{tab:rmse} summarizes test-set root mean squared error (RMSE, lower
+is better) across both benchmarks.
+
+\begin{table}[h]
+\centering
+\caption{Test-set RMSE (lower is better) averaged over 5 seeds.}
+\label{tab:rmse}
+\begin{tabular}{lcc}
+\hline
+Method & Benchmark A RMSE & Benchmark B RMSE \\
+\hline
+Baseline-Ridge \cite{patel2022ridge} & 0.389 & 0.405 \\
+ASR-Net (ours) & 0.412 & 0.428 \\
+\hline
+\end{tabular}
+\end{table}
+
+As shown in Table~\ref{tab:rmse}, ASR-Net achieves the lowest error (0.312 RMSE
+on Benchmark A), outperforming Baseline-Ridge by 20\% on Benchmark A and
+consistently beating it across every reported benchmark.
+
+\begin{thebibliography}{9}
+\bibitem{chen2023drift} Synthetic Author A. Covariate Drift Diagnostics. 2023.
+\bibitem{patel2022ridge} Synthetic Author B. Isotropic Ridge Baselines. 2022.
+\end{thebibliography}
+
+\end{document}

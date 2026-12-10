@@ -1,0 +1,64 @@
+# Private profile template for skills/deep-review/
+# Copy to: $SCIENCE_SKILLS_PROFILE/deep-review/profile.yaml
+# (default: ~/.science-skills/profile/deep-review/profile.yaml)
+# Managed via: bash scripts/install.sh --profile <dir|git-url>
+#
+# Keep personal data (named committee personas, private rubrics, custom
+# CLI backend presets) in your private profile repository — never in the
+# public science-skills repo.
+
+schema_version: 1
+
+defaults:
+  # Operating mode: fast | standard | exhaustive
+  operating_mode: standard
+  # Execution mode: host_native | multi_cli | hybrid
+  execution_mode: hybrid
+  # Default scoring posture: evidence_first (non-scoring) | opt_in_rubric
+  scoring_mode: evidence_first
+  # Optional default rubric id when scoring_mode is opt_in_rubric
+  default_rubric: null
+  # Default cite-check policy for your own vs external manuscripts:
+  # exploratory | submission-ready
+  citation_policy: exploratory
+  # Enable multimodal figure/table checks & companion-code seam checks
+  enable_visuals: true
+  enable_code_audit: true
+
+# Optional persona pack overrides stored under:
+#   $SCIENCE_SKILLS_PROFILE/deep-review/personas/<pack_name>/*.md
+# Each pack folder may include a pack.yaml with:
+#   base_pack: paper | grant | book_chapter | faculty_app
+#   mode: replace | extend
+#   description: "Short label shown in Round 2 questionnaire"
+persona_overrides:
+  # Example:
+  # faculty_app: my_private_committee_pack
+  paper: null
+  grant: null
+  book_chapter: null
+  faculty_app: null
+
+# Optional custom rubric YAML files stored under:
+#   $SCIENCE_SKILLS_PROFILE/deep-review/rubrics/<rubric_name>.yaml
+rubric_overrides: []
+
+# Reusable CLI / HTTP worker presets (offered as Round 1 saved_profile)
+cli_profiles:
+  # Example:
+  # diverse_panel:
+  #   description: "Cross-CLI panel (Claude + Codex + Agy)"
+  #   backends:
+  #     - backend: claude
+  #       model: opus
+  #       effort: high
+  #       role: frontier
+  #     - backend: codex
+  #       model: default
+  #       effort: high
+  #       role: verifier
+  #     - backend: agy
+  #       model: default
+  #       effort: medium
+  #       role: specialist
+  {}

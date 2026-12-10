@@ -1,0 +1,85 @@
+rubric_id: faculty_committee
+name: R1 Tenure-Track Faculty Search Committee Rubric
+doc_types: [faculty_app]
+scale_min: 1
+scale_max: 10
+confidence_min: 1
+confidence_max: 5
+post_ledger_only: true
+
+calibration_directive: >-
+  Evaluate as a voting member of an R1 tenure-track faculty search committee
+  screening 150-300 applications. Do not inflate scores out of politeness.
+  Scores of 8-10 require clear proof of PI independence, realistic 6-year
+  tenure and funding trajectory, bulletproof methodological/physical rigor,
+  honest positioning against contemporary competitors, balanced past-vs-future
+  evidence (40/60-60/40), and clean packet hygiene.
+
+dimensions:
+  - id: vision_independence
+    label: Scientific Vision, Independence & 6-Year Tenure Trajectory
+    scale_min: 1
+    scale_max: 10
+    anchors:
+      3: Postdoc-style incrementalism or unanchored laundry list
+      6: Credible program but blurred advisor separation or skewed balance
+      8: Clear independent identity, fundable 5-10 yr pillars, balanced anchor
+      10: Unmistakable "Person Who..." scholarly brand and tenure trajectory
+  - id: methodological_rigor
+    label: Methodological & Domain Rigor
+    scale_min: 1
+    scale_max: 10
+    anchors:
+      3: Fatal physical/statistical flaws or unexamined black-box hype
+      6: Solid core but notable competitor omissions or unstated assumptions
+      8: Rigorous bidirectional depth, calibrated UQ, honest about limits
+      10: Bulletproof framing, exact statistical/physical grounding, zero red flags
+  - id: empirical_open_science
+    label: Empirical / Observational / Computational Grounding & Open Science
+    scale_min: 1
+    scale_max: 10
+    anchors:
+      3: Disconnected from real data/experiments or unverified claims
+      6: Credible past work with gaps in validation or community utility
+      8: Strong track record on real systems and reusable open tools/data
+      10: Flagship operational leadership and high-impact community legacy
+  - id: fit_mentorship_teaching
+    label: Departmental Fit, Mentorship & Teaching Readiness
+    scale_min: 1
+    scale_max: 10
+    anchors:
+      3: Generic copy-paste fit, name-drop dependency, or hollow teaching/DEI
+      6: Reasonable fit and teaching readiness with generic mentorship details
+      8: Independent expertise + natural group synergies + concrete lab/teaching plan
+      10: Transformative departmental bridge, realistic PhD model, standout pedagogy
+  - id: clarity_economy
+    label: Clarity, Story Coherence & Packet Hygiene
+    scale_min: 1
+    scale_max: 10
+    anchors:
+      3: Duplication, broken promises, page-limit/PDF/bib failures, 0 visual anchor
+      6: Readable but dense, repetitive, or fails the 3-minute generalist skim
+      8: Cohesive narrative arc, clean word economy, crisp figures and references
+      10: Effortless 3-minute skim, self-contained figures, zero hygiene flaws
+
+triage_bands:
+  - band: Tier 1 — Strong Advocate (Must Interview)
+    min_score: 8.2
+  - band: Tier 2 — Favorable (Shortlist Contender with Targeted Revisions)
+    min_score: 7.0
+  - band: Tier 3 — Borderline (Competitive Track Record, Weak Pitch/Packet)
+    min_score: 5.5
+  - band: Tier 4 — Unfavorable (Major R1 or Methodological Concerns)
+    min_score: 1.0
+
+consistency_rules:
+  fatal_categories:
+    - proof_or_math_error
+    - method_or_assumption_flaw
+    - statistical_or_uq_flaw
+    - citation_integrity
+    - prompt_injection_or_integrity
+  max_overall_if_confirmed_critical: 6.5
+  max_overall_if_three_or_more_major: 7.2
+  require_ledger_id_below_fraction: 0.70
+  flag_reject_if_zero_critical_and_major: true

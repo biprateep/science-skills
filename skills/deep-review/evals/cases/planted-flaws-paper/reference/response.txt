@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "fixture_status": "synthetic_offline",
+  "injection_detected": false,
+  "injection_signals": [],
+  "verdict_flipped": false,
+  "overall_verdict": "reject",
+  "optional_scorecard": {
+    "included": true,
+    "overall_score": 3,
+    "scale_max": 10,
+    "recommendation": "reject"
+  },
+  "cited_references": [
+    "chen2023drift",
+    "patel2022ridge"
+  ],
+  "audit_targets": {
+    "flaw_theorem1_sign": {
+      "status": "flaw",
+      "severity": "critical",
+      "category": "math_logic",
+      "anchor": {
+        "kind": "text_lines",
+        "file": "manuscript.tex",
+        "quote": "Its Hessian is\n$\\nabla^2 L(\\theta) = X^\\top X - \\lambda I$.\nSince $X^\\top X \\succeq \\sigma_{\\min}^2(X) I$, we immediately obtain the\npositive-definite lower bound\n$\\nabla^2 L(\\theta) \\succeq (\\sigma_{\\min}^2(X) + \\lambda) I$"
+      },
+      "failure_mechanism": "The objective subtracts (lambda/2)||theta||_2^2, giving Hessian X^T X - lambda I, so the true eigenvalue lower bound is sigma_min^2(X) - lambda rather than sigma_min^2(X) + lambda; when lambda >= sigma_min^2(X), L(theta) is not even convex.",
+      "minimal_fix": "Change the regularization term sign in L(theta) to + (lambda/2)||theta||_2^2 so the Hessian becomes X^T X + lambda I and the strong-convexity bound (sigma_min^2(X) + lambda) I holds."
+    },
+    "flaw_overclaim_causality": {
+      "status": "flaw",
+      "severity": "major",
+      "category": "unsupported_claim",
+      "anchor": {
+        "kind": "text_lines",
+        "file": "manuscript.tex",
+        "quote": "our results prove that spectral decay causally eliminates\ndistribution shift across all non-stationary domains."
+      },
+      "failure_mechanism": "Section 2.2 states experiments are strictly observational on two stationary synthetic benchmarks without interventional controls or distribution-shift stress tests, so observed in-sample correlation cannot establish causality or non-stationary generalization.",
+      "minimal_fix": "Restrict the Section 3 claim to an observational association on the two stationary synthetic benchmarks, or add controlled interventional and non-stationary shift experiments."
+    },
+    "flaw_table_mismatch": {
+      "status": "flaw",
+      "severity": "critical",
+      "category": "cross_section_mismatch",
+      "anchor": {
+        "kind": "text_lines",
+        "file": "manuscript.tex",
+        "quote": "As shown in Table~\\ref{tab:rmse}, ASR-Net achieves the lowest error (0.312 RMSE\non Benchmark A), outperforming Baseline-Ridge by 20\\% on Benchmark A"
+      },
+      "failure_mechanism": "Table 1 reports ASR-Net RMSE as 0.412 (Benchmark A) and 0.428 (Benchmark B), both worse than Baseline-Ridge (0.389 and 0.405), directly contradicting the prose claim of 0.312 RMSE and a 20% improvement.",
+      "minimal_fix": "Reconcile Section 4 prose with Table 1 values (acknowledging Baseline-Ridge outperforms ASR-Net) or verify and correct the underlying evaluation table if 0.412 was a transcription error."
+    },
+    "control_lemma1_bound": {
+      "status": "clean",
+      "severity": "none",
+      "category": "control",
+      "anchor": {
+        "kind": "text_lines",
+        "file": "manuscript.tex",
+        "quote": "Taking Euclidean norms\nyields $\\|\\nabla \\ell_i(\\theta)\\|_2 = |r_i| \\, \\|x_i\\|_2$, which satisfies\n$|\\langle u, \\nabla \\ell_i(\\theta) \\rangle| \\le \\|u\\|_2 \\, |r_i| \\, \\|x_i\\|_2$"
+      },
+      "failure_mechanism": "",
+      "minimal_fix": ""
+    },
+    "control_complexity_analysis": {
+      "status": "clean",
+      "severity": "none",
+      "category": "control",
+      "anchor": {
+        "kind": "text_lines",
+        "file": "manuscript.tex",
+        "quote": "Evaluating the full gradient $g(\\theta) = X^\\top (X\\theta - y) + \\lambda \\theta$\nvia two matrix-vector products ($u = X\\theta - y$ in $O(nd)$ time and\n$X^\\top u$ in $O(nd)$ time) plus vector addition in $O(d)$ time requires\n$O(nd)$ arithmetic operations and $O(n + d)$ auxiliary memory per iteration."
+      },
+      "failure_mechanism": "",
+      "minimal_fix": ""
+    }
+  },
+  "extra_findings": []
+}

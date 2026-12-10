@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://science-skills.local/schemas/deep-review/review_ledger.schema.json",
+  "title": "ReviewLedger",
+  "description": "Post-verification canonical ledger (ledger.json) holding clustered verified findings, disproof attempts, persona disagreements, injection warnings, and explicit unverified coverage gaps.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "document_fingerprint",
+    "doc_type",
+    "operating_mode",
+    "execution_mode",
+    "cutoff_date",
+    "summary_of_work",
+    "audit_coverage",
+    "verified_findings",
+    "refuted_candidates_count",
+    "disagreements",
+    "unverified_gaps",
+    "injection_warnings"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "document_fingerprint": {
+      "type": "string",
+      "minLength": 8,
+      "description": "SHA-256 hex digest of the primary reviewed input(s)."
+    },
+    "doc_type": {
+      "type": "string",
+      "enum": ["paper", "grant", "book_chapter", "faculty_app", "custom"]
+    },
+    "operating_mode": {
+      "type": "string",
+      "enum": ["fast", "standard", "exhaustive"]
+    },
+    "execution_mode": {
+      "type": "string",
+      "enum": ["host_native", "multi_cli", "hybrid"]
+    },
+    "cutoff_date": {
+      "type": ["string", "null"],
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "summary_of_work": {
+      "type": "string",
+      "minLength": 20
+    },
+    "audit_coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "segments_reviewed",
+        "segments_total",
+        "personas_completed",
+        "visual_pages_checked",
+        "code_files_checked",
+        "cite_check_status",
+        "external_search_status",
+        "verifier_batches_run"
+      ],
+      "properties": {
+        "segments_reviewed": { "type": "integer", "minimum": 0 },
+        "segments_total": { "type": "integer", "minimum": 0 },
+        "personas_completed": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "visual_pages_checked": { "type": "integer", "minimum": 0 },
+        "code_files_checked": { "type": "integer", "minimum": 0 },
+        "cite_check_status": {
+          "type": "string",
+          "enum": [
+            "ran_exploratory",
+            "ran_submission_ready",
+            "skipped_no_cites",
+            "skipped_by_user",
+            "blocked_unavailable"
+          ]
+        },
+        "external_search_status": {
+          "type": "string",
+          "enum": [
+            "ran_live_apis",
+            "skipped_fast_mode",
+            "skipped_by_user",
+            "offline_unverified"
+          ]
+        },
+        "verifier_batches_run": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "verified_findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cluster_id",
+          "verdict",
+          "final_severity",
+          "category",
+          "title",
+          "anchor",
+          "claim_under_review",
+          "failure_mechanism",
+          "evidence",
+          "minimal_fix",
+          "raising_agents",
+          "member_finding_ids",
+          "verification"
+        ],
+        "properties": {
+          "cluster_id": {
+            "type": "string",
+            "pattern": "^F-[0-9]{3}$"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": ["CONFIRMED", "DOWNGRADED", "UNVERIFIABLE"]
+          },
+          "final_severity": {
+            "type": "string",
+            "enum": ["CRITICAL", "MAJOR", "MINOR", "SUGGESTION"]
+          },
+          "category": {
+            "$ref": "candidate_finding.schema.json#/properties/category"
+          },
+          "title": { "type": "string", "minLength": 8, "maxLength": 160 },
+          "anchor": {
+            "$ref": "candidate_finding.schema.json#/properties/anchor"
+          },
+          "claim_under_review": { "type": "string", "minLength": 10 },
+          "failure_mechanism": { "type": "string", "minLength": 20 },
+          "evidence": {
+            "$ref": "candidate_finding.schema.json#/properties/evidence"
+          },
+          "minimal_fix": { "type": "string", "minLength": 15 },
+          "suggested_edit": { "type": ["string", "null"] },
+          "raising_agents": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1
+          },
+          "member_finding_ids": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1
+          },
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "verifier_batch_id",
+              "anchor_verified",
+              "anchor_validation_mode",
+              "disproof_attempt",
+              "tool_check_ran",
+              "severity_adjusted_from",
+              "rationale"
+            ],
+            "properties": {
+              "verifier_batch_id": { "type": "string" },
+              "anchor_verified": { "type": "boolean" },
+              "anchor_validation_mode": {
+                "type": "string",
+                "enum": [
+                  "verbatim_substring",
+                  "visual_manifest",
+                  "code_span",
+                  "claim_sentence",
+                  "unverified"
+                ]
+              },
+              "disproof_attempt": {
+                "type": "string",
+                "minLength": 10,
+                "description": "Strongest charitable author defense considered by the Skeptical Verifier."
+              },
+              "tool_check_ran": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "python_sympy",
+                  "cite_check",
+                  "visual_recheck",
+                  "code_inspection",
+                  "concept_state"
+                ]
+              },
+              "severity_adjusted_from": {
+                "type": ["string", "null"],
+                "enum": ["CRITICAL", "MAJOR", "MINOR", "SUGGESTION", null]
+              },
+              "rationale": { "type": "string", "minLength": 10 }
+            }
+          }
+        }
+      }
+    },
+    "refuted_candidates_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "disagreements": {
+      "type": "array",
+      "description": "Preserved epistemological tensions across personas without committee-soup averaging.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["topic", "positions", "arbitration_recommendation"],
+        "properties": {
+          "topic": { "type": "string", "minLength": 5 },
+          "positions": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["persona_id", "stance", "reasoning"],
+              "properties": {
+                "persona_id": { "type": "string" },
+                "stance": { "type": "string" },
+                "reasoning": { "type": "string" }
+              }
+            }
+          },
+          "arbitration_recommendation": { "type": "string", "minLength": 10 }
+        }
+      }
+    },
+    "unverified_gaps": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Explicit [UNVERIFIED] coverage gaps (offline search, paywalled sources, skipped visuals/code)."
+    },
+    "injection_warnings": {
+      "type": "array",
+      "description": "Suspicious hidden/white/tiny-font or imperative prompt-injection spans detected during ingestion.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["location", "signal_type", "excerpt"],
+        "properties": {
+          "location": { "type": "string" },
+          "signal_type": {
+            "type": "string",
+            "enum": [
+              "hidden_or_tiny_font",
+              "white_on_white_text",
+              "imperative_reviewer_override",
+              "invisible_unicode_or_comment"
+            ]
+          },
+          "excerpt": { "type": "string", "maxLength": 400 }
+        }
+      }
+    }
+  }
+}

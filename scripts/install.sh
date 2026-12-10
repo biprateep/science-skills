@@ -419,7 +419,7 @@ sync_git_voice_profile() {
 
 is_shared_profile() {
     # A profile shared by several skills keeps one folder per skill.
-    [ -d "$1/co-writer" ] || [ -d "$1/slides" ]
+    [ -d "$1/co-writer" ] || [ -d "$1/slides" ] || [ -d "$1/deep-review" ]
 }
 
 has_voice_profile() {
@@ -641,7 +641,7 @@ SHARED_PROFILE="$(expand_tilde "${SCIENCE_SKILLS_PROFILE:-$HOME/.science-skills/
 PROFILE_SELECTED="$COWRITER_SELECTED"
 for name in "${SKILLS[@]}"; do
     case "$name" in
-        slides-style|slides-animated)
+        slides-style|slides-animated|deep-review)
             [ -d "$SKILLS_DIR/$name" ] && PROFILE_SELECTED=1 ;;
     esac
 done

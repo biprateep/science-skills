@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://science-skills.local/schemas/deep-review/candidate_finding.schema.json",
+  "title": "CandidateFinding",
+  "description": "Strict Claim-Evidence-Risk finding emitted by a finder worker (PAT segment, blind persona, visual auditor, code seam auditor, or external Q&A) prior to Skeptical Verifier filtering.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "finding_id",
+    "source_agent",
+    "source_track",
+    "category",
+    "severity",
+    "title",
+    "anchor",
+    "claim_under_review",
+    "failure_mechanism",
+    "evidence",
+    "minimal_fix",
+    "confidence"
+  ],
+  "properties": {
+    "finding_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+$",
+      "description": "Unique candidate identifier within a review run."
+    },
+    "source_agent": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Originating worker ID (e.g., seg_proofs, persona_method_theory_skeptic, visual_auditor)."
+    },
+    "source_track": {
+      "type": "string",
+      "enum": [
+        "pat_segment",
+        "persona",
+        "scholarpeer_qa",
+        "multimodal_visual",
+        "code_seam",
+        "deterministic_audit",
+        "cite_check"
+      ]
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "proof_or_math_error",
+        "method_or_assumption_flaw",
+        "statistical_or_uq_flaw",
+        "empirical_or_baseline_gap",
+        "novelty_or_prior_art_omission",
+        "claim_exceeds_evidence",
+        "figure_table_contradiction",
+        "code_equation_mismatch",
+        "citation_integrity",
+        "prerequisite_or_definition_gap",
+        "internal_inconsistency_or_promise",
+        "duplication_or_balance",
+        "layout_or_hygiene",
+        "prompt_injection_or_integrity"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["CRITICAL", "MAJOR", "MINOR", "SUGGESTION"]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 160
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["location_type", "section_label", "exact_quote"],
+      "properties": {
+        "location_type": {
+          "type": "string",
+          "enum": [
+            "text_lines",
+            "pdf_page",
+            "code_file",
+            "figure_or_table",
+            "document_wide"
+          ]
+        },
+        "file_path": {
+          "type": ["string", "null"]
+        },
+        "section_label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable anchor (e.g., Section 3.2 Eq. (14), Fig. 4, train.py:L88)."
+        },
+        "page_number": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "first_line": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "last_line": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "coordinate_tag": {
+          "type": ["string", "null"],
+          "description": "Optional canonical (section, paragraph, sentence) coordinate tag."
+        },
+        "figure_or_table_id": {
+          "type": ["string", "null"],
+          "description": "Required when location_type is figure_or_table; validated against visual_manifest.json."
+        },
+        "exact_quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "description": "Verbatim excerpt from source text, caption/reference span, code lines, or claim sentence."
+        },
+        "prefix": {
+          "type": ["string", "null"],
+          "maxLength": 120
+        },
+        "suffix": {
+          "type": ["string", "null"],
+          "maxLength": 120
+        }
+      }
+    },
+    "claim_under_review": {
+      "type": "string",
+      "minLength": 10,
+      "description": "Concise restatement of what the manuscript or artifact asserts."
+    },
+    "failure_mechanism": {
+      "type": "string",
+      "minLength": 20,
+      "description": "Step-by-step logical, mathematical, statistical, physical, empirical, or implementation reason the claim fails."
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidence_type", "summary", "references"],
+      "properties": {
+        "evidence_type": {
+          "type": "string",
+          "enum": [
+            "internal_derivation",
+            "counterexample",
+            "cross_section_conflict",
+            "visual_inspection",
+            "code_execution_or_diff",
+            "external_literature",
+            "cite_check_receipt",
+            "deterministic_script"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "verified_via_cite_check"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "DOI, arXiv ID, bib key, or local file:line."
+              },
+              "title": {
+                "type": "string"
+              },
+              "verified_via_cite_check": {
+                "type": "boolean",
+                "description": "Must be true before an external reference can elevate a finding to CRITICAL."
+              }
+            }
+          }
+        }
+      }
+    },
+    "minimal_fix": {
+      "type": "string",
+      "minLength": 15,
+      "description": "Smallest concrete technical, analytical, experimental, or textual remedy."
+    },
+    "suggested_edit": {
+      "type": ["string", "null"],
+      "description": "Optional drop-in replacement text for localized edits."
+    },
+    "confidence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    }
+  }
+}
