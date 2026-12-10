@@ -308,6 +308,27 @@ def test_pdf_ingestion_with_pypdf_uris_and_hidden_streams(
         ingest.ingest_document(pdf_path)
 
 
+def test_ingest_strips_null_and_ascii_control_chars_keeping_zero_width(
+    tmp_path,
+):
+    txt = tmp_path / "control_chars.txt"
+    txt.write_text(
+        "1 Introduction\n"
+        "Iwasawa\x00 module\x07 with\x1b control\tchars\n"
+        "Hidden\u200bzero-width marker stays detectable.\n",
+        encoding="utf-8",
+    )
+    doc_map = ingest.ingest_document(txt)
+    assert "\x00" not in doc_map.normalized_text
+    assert "\x07" not in doc_map.normalized_text
+    assert "\x1b" not in doc_map.normalized_text
+    assert "\t" in doc_map.normalized_text
+    assert "Iwasawa module with control\tchars" in doc_map.normalized_text
+    assert any(
+        w.category == "invisible_unicode" for w in doc_map.injection_warnings
+    )
+
+
 def test_pat_segmentation_coverage_non_contiguous_and_tiers(tmp_path):
     doc_path = tmp_path / "full_paper.md"
     doc_path.write_text(

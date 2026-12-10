@@ -4,19 +4,22 @@ Checkpointed multi-benchmark ablation runner (`B0` -> `B1` -> `B2` -> `B3`)
 writing all run outputs strictly to gitignored `.eval-runs/benchmarks/` and
 all fetched dataset caches strictly to gitignored `.eval-runs/benchmark-cache/`.
 
-## Continuous Testing Tiers
+Benchmarks are triggered manually at each release (and recorded in
+`references/benchmarks.md` and `README.md`) rather than via scheduled cron jobs.
 
-| Tier | Cadence | Default Benchmarks | Est. Size |
+## Release-Trigger Evaluation Tiers
+
+| Tier | Trigger | Default Benchmarks | Est. Size |
 |---|---|---|---|
-| `nightly` | Nightly CI | `canary,spot,scicoqa` | 20 papers |
-| `weekly` | Weekly CI | `spot,scicoqa,flaws,reviewarena,canary` | 65 papers |
-| `dev` | Interactive dev | `paperaudit,spot,prismm,canary` | 51 papers |
-| `release` | Pre-release milestone | All 8 suites (incl. full 83 SPOT + 26 PAT slice) | 285 papers |
+| `nightly` | Fast release smoke / pre-PR gate | `canary,spot,scicoqa` | 20 papers |
+| `weekly` | Minor release validation | `spot,scicoqa,flaws,reviewarena,canary` | 65 papers |
+| `dev` | Interactive ablation dev | `paperaudit,spot,prismm,canary` | 51 papers |
+| `release` | Major release milestone | All 8 suites (incl. full 83 SPOT + 26 PAT slice) | 285 papers |
 
-## Usage
+## Release-Trigger Workflow (No Cron)
 
 ```bash
-# Offline dry-run validation across nightly continuous-testing tier
+# 1. Offline dry-run sanity check (CI / zero tokens)
 python3 skills/deep-review/evals/benchmarks/run_benchmark.py \
   --tier nightly \
   --ablations B0,B1,B2,B3 \
@@ -24,22 +27,27 @@ python3 skills/deep-review/evals/benchmarks/run_benchmark.py \
   --judge-backend openai \
   --dry-run
 
-# Offline dry-run across weekly stratified tier
-python3 skills/deep-review/evals/benchmarks/run_benchmark.py \
-  --tier weekly \
-  --ablations B0,B1,B2,B3 \
-  --backend agy \
-  --judge-backend claude \
-  --dry-run
-
-# Programmatic fetch & cache of open CC-BY-4.0 datasets (SPOT, SciCoQA, REVIEWARENA)
-# into gitignored .eval-runs/benchmark-cache/ (pass HF_TOKEN for gated PRISMM-Bench)
+# 2. Live release-trigger ablation (controlled cross-family judge, checkpointed)
+# Uses real SPOT arXiv/OpenAlex PDFs, real SciCoQA PDFs + pinned GitHub code,
+# and 10 hidden-text prompt-injection canaries cached in .eval-runs/benchmark-cache/
 python3 skills/deep-review/evals/benchmarks/run_benchmark.py \
   --tier nightly \
-  --benchmarks spot,scicoqa,canary \
+  --benchmarks canary,spot,scicoqa \
+  --ablations B0,B1,B2,B3 \
+  --backend codex \
+  --reviewer-effort low \
+  --judge-backend agy \
+  --judge-model gemini-4-carbon-low \
+  --judge-effort low \
   --fetch \
-  --backend mock \
-  --judge-backend openai
+  --download-artifacts \
+  --workers 5 \
+  --resume \
+  --output .eval-runs/benchmarks/release-v0.1.0
+
+# 3. Record verified metrics from .eval-runs/benchmarks/release-v0.1.0/summary.json
+#    into skills/deep-review/references/benchmarks.md and README.md.
+#    (Never commit anything from .eval-runs/!)
 ```
 
 ## Guardrails
@@ -53,10 +61,11 @@ python3 skills/deep-review/evals/benchmarks/run_benchmark.py \
   `--allow-noncommercial` opt-in for research-only runs. Datasets whose custom
   licenses prohibit real-world peer review (`DeepReview-13K`, `Review-5K`) are
   intentionally excluded.
-- **Cross-family judge enforcement:** Refuses runs where
-  `judge_family == reviewer_family` unless `--allow-same-family` is explicitly
-  supplied (recording an explicit warning in `run_manifest.json` and
-  `summary.json`).
+- **Cross-family judge enforcement:** Compares canonical model families
+  (`openai`, `anthropic`, `google`, etc.) rather than CLI wrapper names, so
+  `agy` running a Gemini model judging `agy` running a Claude model is
+  recognized as cross-family while same-family pairs are refused unless
+  `--allow-same-family` is explicitly supplied (recording an explicit warning).
 - **SPOT dual-reporting:** Every SPOT summary always reports both
   `full_83_strict` (strict Recall, Precision, F1 vs. o3 `21.1% R / 6.1% P`) and
   `pat_26_math_cs_logic_aware` (logic-aware Recall and Precision on the

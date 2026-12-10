@@ -493,6 +493,26 @@ def _run_with_process_group(
     )
 
 
+def _strip_null_bytes(text: str) -> str:
+    """Strips embedded NUL bytes that cannot be passed in subprocess argv."""
+    return text.replace("\x00", "")
+
+
+def _strip_schema_meta_keys(value: Any) -> Any:
+    """Recursively drops Draft 2020-12 ``$schema`` and ``$id`` for AJV CLIs."""
+    if isinstance(value, Mapping):
+        return {
+            key: _strip_schema_meta_keys(subvalue)
+            for key, subvalue in value.items()
+            if key not in ("$schema", "$id")
+        }
+    if isinstance(value, list):
+        return [_strip_schema_meta_keys(item) for item in value]
+    if isinstance(value, tuple):
+        return [_strip_schema_meta_keys(item) for item in value]
+    return value
+
+
 def _render_command_template(
     template: Sequence[str],
     executable: str,
@@ -507,7 +527,7 @@ def _render_command_template(
     """Renders a user-configured CLI command template with placeholders."""
     replacements = {
         "{executable}": executable,
-        "{prompt}": prompt,
+        "{prompt}": _strip_null_bytes(prompt),
         "{model}": model or "",
         "{effort}": effort or "",
         "{timeout}": str(timeout_seconds),
@@ -981,21 +1001,28 @@ class AgyCLIEngine(BaseCLIEngine):
         request: base.LLMRequest,
         staged_images: Sequence[pathlib.Path],
     ) -> str:
-        """Combines system prompt, user prompt, and read-only image hints."""
+        """Combines system prompt, user prompt, and tool-usage hints."""
         parts: list[str] = []
-        sys_prompt = self._effective_system_prompt(request).strip()
+        sys_prompt = _strip_null_bytes(
+            self._effective_system_prompt(request)
+        ).strip()
         if sys_prompt:
             parts.append(
                 f"<system_instructions>\n{sys_prompt}\n</system_instructions>"
             )
-        parts.append(request.prompt)
+        parts.append(_strip_null_bytes(request.prompt))
         if staged_images:
             lines = [
                 "Inspect the staged read-only image file(s) using `view_file`:"
             ]
             lines.extend(f"- {path}" for path in staged_images)
             parts.append("\n".join(lines))
-        return "\n\n".join(parts)
+        else:
+            parts.append(
+                "Do NOT call any tools, shell commands, file readers, or web "
+                "search; answer directly in one turn with JSON only."
+            )
+        return _strip_null_bytes("\n\n".join(parts))
 
     def _prepare_attempt(
         self,
@@ -1164,16 +1191,17 @@ class ClaudeCLIEngine(BaseCLIEngine):
         if resolved_effort:
             command.extend(["--effort", resolved_effort])
         if has_schema and request.json_schema is not None:
+            sanitized_schema = _strip_schema_meta_keys(request.json_schema)
             command.extend(
                 [
                     "--json-schema",
-                    json.dumps(dict(request.json_schema), ensure_ascii=False),
+                    json.dumps(sanitized_schema, ensure_ascii=False),
                 ]
             )
         if self._config.extra_args:
             command.extend(self._config.extra_args)
 
-        stdin_prompt = request.prompt
+        stdin_prompt = _strip_null_bytes(request.prompt)
         if staged_images:
             img_block = "\n".join(
                 [
@@ -1237,8 +1265,11 @@ class CodexCLIEngine(BaseCLIEngine):
             )
 
         if request.json_schema is not None:
+            strict_schema = base.normalize_openai_strict_schema(
+                request.json_schema
+            )
             schema_file.write_text(
-                json.dumps(dict(request.json_schema), ensure_ascii=False),
+                json.dumps(strict_schema, ensure_ascii=False),
                 encoding="utf-8",
             )
 
@@ -1283,7 +1314,7 @@ class CodexCLIEngine(BaseCLIEngine):
 
         return _AttemptSpec(
             command=command,
-            stdin_text=request.prompt,
+            stdin_text=_strip_null_bytes(request.prompt),
             extra_env=extra_env,
             output_file=last_file,
         )

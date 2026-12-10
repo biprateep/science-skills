@@ -339,6 +339,165 @@ def try_parse_json(raw_text: str) -> Any:
     return None
 
 
+_OPENAI_STRICT_DROPPED_KEYS: frozenset[str] = frozenset(
+    {
+        "$schema",
+        "$id",
+        "$comment",
+        "default",
+        "examples",
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "uniqueItems",
+        "minProperties",
+        "maxProperties",
+    }
+)
+_NULLABLE_UNION_DROPPED_KEYS: frozenset[str] = frozenset(
+    {
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "pattern",
+        "format",
+    }
+)
+
+
+def _strip_nullable_constraints(node: dict[str, Any]) -> dict[str, Any]:
+    """Removes type-specific constraints incompatible with nullable unions."""
+    node_type = node.get("type")
+    if isinstance(node_type, list) and "null" in node_type:
+        for key in _NULLABLE_UNION_DROPPED_KEYS:
+            node.pop(key, None)
+    return node
+
+
+def _widen_schema_to_nullable(subschema: dict[str, Any]) -> dict[str, Any]:
+    """Widens an optional property schema to accept ``null`` in strict mode."""
+    if "anyOf" in subschema and isinstance(subschema["anyOf"], list):
+        branches = list(subschema["anyOf"])
+        if not any(
+            isinstance(item, Mapping) and item.get("type") == "null"
+            for item in branches
+        ):
+            branches.append({"type": "null"})
+        updated = dict(subschema)
+        updated["anyOf"] = branches
+        return updated
+
+    if "enum" in subschema and isinstance(subschema["enum"], list):
+        if None in subschema["enum"]:
+            updated = dict(subschema)
+            if isinstance(updated.get("type"), str) and (
+                updated["type"] != "null"
+            ):
+                updated["type"] = [updated["type"], "null"]
+            return _strip_nullable_constraints(updated)
+        return {"anyOf": [subschema, {"type": "null"}]}
+
+    node_type = subschema.get("type")
+    if isinstance(node_type, str):
+        updated = dict(subschema)
+        if node_type != "null":
+            updated["type"] = [node_type, "null"]
+        return _strip_nullable_constraints(updated)
+    if isinstance(node_type, list):
+        updated = dict(subschema)
+        if "null" not in node_type:
+            updated["type"] = [*node_type, "null"]
+        return _strip_nullable_constraints(updated)
+    return {"anyOf": [subschema, {"type": "null"}]}
+
+
+def _normalize_openai_schema_node(value: Any) -> Any:
+    """Recursively normalizes one JSON Schema node for OpenAI strict mode."""
+    if isinstance(value, (list, tuple)):
+        return [_normalize_openai_schema_node(item) for item in value]
+    if not isinstance(value, Mapping):
+        return value
+
+    node: dict[str, Any] = {}
+    for key, subvalue in value.items():
+        if key in _OPENAI_STRICT_DROPPED_KEYS:
+            continue
+        if key == "oneOf" and isinstance(subvalue, (list, tuple)):
+            node["anyOf"] = [
+                _normalize_openai_schema_node(item) for item in subvalue
+            ]
+        elif key in ("anyOf", "allOf") and isinstance(subvalue, (list, tuple)):
+            node[key] = [
+                _normalize_openai_schema_node(item) for item in subvalue
+            ]
+        elif key == "items":
+            node["items"] = _normalize_openai_schema_node(subvalue)
+        elif key in ("$defs", "definitions") and isinstance(subvalue, Mapping):
+            node[key] = {
+                str(def_name): _normalize_openai_schema_node(def_schema)
+                for def_name, def_schema in subvalue.items()
+            }
+        elif key == "properties":
+            continue
+        else:
+            node[key] = subvalue
+
+    raw_props = value.get("properties")
+    is_object = (
+        isinstance(raw_props, Mapping)
+        or node.get("type") == "object"
+        or (isinstance(node.get("type"), list) and "object" in node["type"])
+    )
+    if is_object:
+        node["additionalProperties"] = False
+        if isinstance(raw_props, Mapping):
+            raw_req = value.get("required")
+            orig_required = (
+                {str(item) for item in raw_req}
+                if isinstance(raw_req, (list, tuple))
+                else set()
+            )
+            norm_props: dict[str, Any] = {}
+            for prop_name, prop_schema in raw_props.items():
+                norm_prop = _normalize_openai_schema_node(prop_schema)
+                if str(prop_name) not in orig_required and isinstance(
+                    norm_prop, dict
+                ):
+                    norm_prop = _widen_schema_to_nullable(norm_prop)
+                norm_props[str(prop_name)] = norm_prop
+            node["properties"] = norm_props
+            node["required"] = list(norm_props.keys())
+        else:
+            node["properties"] = {}
+            node["required"] = []
+
+    return _strip_nullable_constraints(node)
+
+
+def normalize_openai_strict_schema(
+    schema: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Normalizes a JSON Schema for OpenAI Structured Outputs / Codex strict.
+
+    Recursively strips meta-keys (``$schema``, ``$id``) and unsupported draft
+    length/item keywords, enforces ``additionalProperties: false`` on every
+    object, adds every property key to ``required``, and widens originally
+    optional properties to accept ``null``.
+
+    Args:
+      schema: Input JSON Schema mapping (Draft 7 or Draft 2020-12).
+
+    Returns:
+      New normalized JSON Schema dictionary accepted by OpenAI strict
+      ``response_format`` and ``codex exec --output-schema``.
+    """
+    normalized = _normalize_openai_schema_node(schema)
+    return dict(normalized) if isinstance(normalized, Mapping) else {}
+
+
 class LLMEngine(abc.ABC):
     """Abstract base interface for thread-safe pluggable LLM backends."""
 

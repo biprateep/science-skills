@@ -220,12 +220,15 @@ class OpenAICompatibleEngine(base.LLMEngine):
             ],
         }
         if request.json_schema is not None:
+            strict_schema = base.normalize_openai_strict_schema(
+                request.json_schema
+            )
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {
                     "name": "deep_review_response",
                     "strict": True,
-                    "schema": dict(request.json_schema),
+                    "schema": strict_schema,
                 },
             }
         headers = {"Content-Type": "application/json"}

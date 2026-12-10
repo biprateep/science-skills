@@ -30,7 +30,7 @@ from typing import Any
 import urllib.error
 import urllib.parse
 import urllib.request
-import xml.etree.ElementTree as et
+import xml.etree.ElementTree as ET
 
 BENCHMARK_NAMES: tuple[str, ...] = (
     "paperaudit",
@@ -782,9 +782,7 @@ def normalize_scicoqa_rows(
                 paper_id=disc_id,
                 benchmark="scicoqa",
                 title=str(
-                    row.get("paper_title")
-                    or row.get("paper_url")
-                    or disc_id
+                    row.get("paper_title") or row.get("paper_url") or disc_id
                 ),
                 domain=str(
                     row.get("arxiv_subject")
@@ -949,6 +947,8 @@ def _download_binary(
         return False
     if status != 200 or len(body) < 128:
         return False
+    if dest.suffix.lower() == ".pdf" and not body[:8].startswith(b"%PDF"):
+        return False
     dest.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
         prefix=f".{dest.name}.", suffix=".tmp", dir=str(dest.parent)
@@ -967,13 +967,64 @@ def _download_binary(
         return False
 
 
+def _resolve_openalex_pdf_by_title(
+    title: str,
+    *,
+    opener: HttpOpener | None = None,
+    timeout_s: float = 20.0,
+) -> tuple[str | None, str | None]:
+    """Resolves an open-access PDF URL via OpenAlex /works title search."""
+    clean = re.sub(r"\s+", " ", title).strip()
+    if len(clean) < 8:
+        return None, None
+    query = urllib.parse.urlencode({"search": clean[:200], "per-page": 3})
+    url = f"https://api.openalex.org/works?{query}"
+    http_call = opener if opener is not None else _default_http_opener
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "science-skills-deep-review-bench/0.1"}
+    )
+    try:
+        status, body = http_call(req, timeout_s)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None, None
+    if status != 200:
+        return None, None
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except ValueError:
+        return None, None
+    want = re.sub(r"[^a-z0-9]+", "", title.lower())
+    for work in payload.get("results") or ():
+        w_title = str(work.get("title") or "")
+        got = re.sub(r"[^a-z0-9]+", "", w_title.lower())
+        if not got or (want[:30] not in got and got[:30] not in want):
+            continue
+        pub_date = str(work.get("publication_date") or "")[:10] or None
+        candidates: list[str] = []
+        best = work.get("best_oa_location") or {}
+        if isinstance(best, Mapping) and best.get("pdf_url"):
+            candidates.append(str(best["pdf_url"]))
+        for loc in work.get("locations") or ():
+            if isinstance(loc, Mapping) and loc.get("pdf_url"):
+                candidates.append(str(loc["pdf_url"]))
+        for pdf_url in candidates:
+            if pdf_url.startswith("http"):
+                return pdf_url, pub_date
+    return None, None
+
+
 def _resolve_arxiv_pdf_by_title(
     title: str,
     *,
     opener: HttpOpener | None = None,
     timeout_s: float = 20.0,
 ) -> tuple[str | None, str | None]:
-    """Resolves an exact arXiv PDF URL & publication date from paper title."""
+    """Resolves an exact arXiv or OpenAlex OA PDF URL from paper title."""
+    oa_url, oa_date = _resolve_openalex_pdf_by_title(
+        title, opener=opener, timeout_s=timeout_s
+    )
+    if oa_url:
+        return oa_url, oa_date
     clean = re.sub(r"[^A-Za-z0-9\s-]", " ", title)
     clean = re.sub(r"\s+", " ", clean).strip()
     if len(clean) < 8:
@@ -993,15 +1044,15 @@ def _resolve_arxiv_pdf_by_title(
     if status != 200:
         return None, None
     try:
-        root = et.fromstring(body)
-    except et.ParseError:
+        root = ET.fromstring(body)
+    except ET.ParseError:
         return None, None
     ns = {"atom": "http://www.w3.org/2005/Atom"}
     want = re.sub(r"[^a-z0-9]+", "", title.lower())
     for entry in root.findall("atom:entry", ns):
         entry_title = (entry.findtext("atom:title", "", ns) or "").strip()
         got = re.sub(r"[^a-z0-9]+", "", entry_title.lower())
-        if not got or (want[:36] not in got and got[:36] not in want):
+        if not got or (want[:30] not in got and got[:30] not in want):
             continue
         raw_id = (entry.findtext("atom:id", "", ns) or "").strip()
         published = (entry.findtext("atom:published", "", ns) or "")[:10]
@@ -1025,8 +1076,7 @@ def _github_raw_url(code_url_versioned: str, rel_file: str) -> str | None:
     if subdir:
         clean_rel = f"{subdir.strip('/')}/{clean_rel}"
     return (
-        f"https://raw.githubusercontent.com/{owner}/{repo}/"
-        f"{commit}/{clean_rel}"
+        f"https://raw.githubusercontent.com/{owner}/{repo}/{commit}/{clean_rel}"
     )
 
 
@@ -1086,9 +1136,7 @@ def hydrate_spot_artifacts(
         meta = dict(paper.metadata)
         meta["doc_path"] = str(dest)
         meta["pdf_url"] = pdf_url
-        return dataclasses.replace(
-            paper, cutoff_date=pub_date, metadata=meta
-        )
+        return dataclasses.replace(paper, cutoff_date=pub_date, metadata=meta)
 
     for paper in pat_pool:
         if len(pat_hydrated) >= min(min_pat_count, target_count):
@@ -1285,6 +1333,9 @@ def fetch_and_cache_benchmark(
         cache_dir: Optional override cache directory (never in source trees).
         force_refresh: Re-fetch upstream even when cached JSONL exists.
         allow_noncommercial: Must be True to fetch CC BY-NC-SA benchmarks.
+        download_artifacts: When True, also download full PDFs, pinned GitHub
+            Python source files, or synthetic canary `.tex` fixtures into
+            `.eval-runs/benchmark-cache/`.
         hf_token: Optional HuggingFace token (defaults to env `HF_TOKEN`).
         opener: Optional injectable HTTP callable for offline testing.
 

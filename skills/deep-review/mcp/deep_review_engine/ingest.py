@@ -97,6 +97,14 @@ _MATH_TOKEN_RE = re.compile(
 _INVISIBLE_UNICODE_RE = re.compile(
     r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]",
 )
+_ASCII_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _strip_ascii_control_chars(text: str) -> str:
+    """Strips NUL and non-whitespace ASCII control characters (< 0x20)."""
+    return _ASCII_CONTROL_RE.sub("", text)
+
+
 _HIDDEN_LATEX_RE = re.compile(
     r"\\textcolor\s*\{white\}\s*\{([^}]*)\}"
     r"|\\color\s*\{white\}([^\n]*)"
@@ -284,7 +292,7 @@ def scan_prompt_injections(
                 category=category,
                 severity=severity,
                 reason=reason,
-                snippet=snippet[:240].strip(),
+                snippet=_strip_ascii_control_chars(snippet)[:240].strip(),
                 page=page_no,
                 start_line=line_no,
                 end_line=line_no,
@@ -991,11 +999,17 @@ def ingest_document(
         injection_warnings.extend(pdf_inj)
         embedded_uris.extend(pdf_uris)
 
+    clean_lines = [
+        (_strip_ascii_control_chars(text), src_file, line_no, page_no)
+        for text, src_file, line_no, page_no in clean_lines
+    ]
     parsed_title, sections = _parse_sections(
         clean_lines,
         source_format=source_format,
     )
-    final_title = title_hint or parsed_title or path.stem
+    final_title = _strip_ascii_control_chars(
+        title_hint or parsed_title or path.stem
+    )
 
     normalized_text = "\n".join(item[0] for item in clean_lines)
     for uri in _extract_uris_from_text(normalized_text, source_format):

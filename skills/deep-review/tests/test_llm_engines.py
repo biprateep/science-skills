@@ -187,6 +187,33 @@ def test_agy_routes_over_32kb_prompt_via_stream_json_stdin(monkeypatch):
     assert stdin_obj["event"] == "user"
     assert stdin_obj["message"]["role"] == "user"
     assert "Be strict." in stdin_obj["message"]["content"]
+    assert "Do NOT call any tools" in stdin_obj["message"]["content"]
+
+
+def test_agy_strips_null_bytes_and_adds_no_tool_directive(monkeypatch):
+    captured = {}
+
+    def fake_run(cmd, cwd, env, **kwargs):
+        captured["cmd"] = cmd
+        captured["stdin"] = kwargs.get("input")
+        out = json.dumps({"status": "SUCCESS", "result": '{"ok": true}'})
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    engine = cli_engines.AgyCLIEngine(base.BackendConfig(backend="agy"))
+    resp = engine.generate(
+        base.LLMRequest(
+            prompt="Check Eq. (1)\x00 with null\x00 bytes.",
+            system_prompt="Review\x00 carefully.",
+        )
+    )
+    assert resp.parsed_json == {"ok": True}
+    p_idx = captured["cmd"].index("-p") + 1
+    prompt_arg = captured["cmd"][p_idx]
+    assert "\x00" not in prompt_arg
+    assert "Check Eq. (1) with null bytes." in prompt_arg
+    assert "Do NOT call any tools, shell commands, file readers" in prompt_arg
+    assert "answer directly in one turn with JSON only." in prompt_arg
 
 
 def test_agy_multimodal_staging_and_vision_fallback(monkeypatch, tmp_path):
@@ -257,12 +284,27 @@ def test_claude_cli_isolation_schema_and_multimodal(monkeypatch, tmp_path):
     assert stdin0 == "Review intro."
 
     # 2) Schema -> --disallowedTools ... --max-turns 2 --json-schema
+    #    with recursive stripping of Draft 2020-12 $schema / $id meta-keys.
     engine.generate(
         base.LLMRequest(
             prompt="Review proof.",
             json_schema={
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "https://example.local/wrapper.schema.json",
                 "type": "object",
-                "properties": {"ok": {"type": "boolean"}},
+                "properties": {
+                    "ok": {"type": "boolean"},
+                    "findings": {
+                        "type": "array",
+                        "items": {
+                            "$schema": (
+                                "https://json-schema.org/draft/2020-12/schema"
+                            ),
+                            "$id": "https://example.local/item.schema.json",
+                            "type": "object",
+                        },
+                    },
+                },
             },
         )
     )
@@ -270,6 +312,12 @@ def test_claude_cli_isolation_schema_and_multimodal(monkeypatch, tmp_path):
     assert "--disallowedTools" in cmd1
     assert cmd1[cmd1.index("--max-turns") + 1] == "2"
     assert "--json-schema" in cmd1
+    schema_payload = json.loads(cmd1[cmd1.index("--json-schema") + 1])
+    assert "$schema" not in schema_payload
+    assert "$id" not in schema_payload
+    item_schema = schema_payload["properties"]["findings"]["items"]
+    assert "$schema" not in item_schema
+    assert "$id" not in item_schema
 
     # 3) Multimodal -> --allowedTools Read --add-dir ... --max-turns 3
     engine.generate(base.LLMRequest(prompt="Inspect plot.", image_paths=(img,)))
@@ -317,6 +365,62 @@ def test_codex_cli_ephemeral_home_output_file_and_images(monkeypatch, tmp_path):
     assert "-i" in captured["cmd"]
     assert "--output-schema" in captured["cmd"]
     assert captured["cmd"][-1] == "-"
+
+
+def test_normalize_openai_strict_schema_for_codex_and_openai(monkeypatch):
+    schema_dir = (
+        pathlib.Path(__file__).resolve().parents[1] / "assets" / "schemas"
+    )
+    cand_schema = json.loads(
+        (schema_dir / "candidate_finding.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    wrapped = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "required": ["findings"],
+        "properties": {
+            "findings": {"type": "array", "items": cand_schema},
+            "optional_note": {"type": "string", "minLength": 1},
+        },
+    }
+    captured = {}
+
+    def fake_run(cmd, cwd, env, **kwargs):
+        schema_path = pathlib.Path(cmd[cmd.index("--output-schema") + 1])
+        captured["schema"] = json.loads(schema_path.read_text(encoding="utf-8"))
+        out_path = pathlib.Path(cmd[cmd.index("--output-last-message") + 1])
+        out_path.write_text(
+            '{"findings": [], "optional_note": null}', encoding="utf-8"
+        )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    engine = cli_engines.CodexCLIEngine(
+        base.BackendConfig(backend="codex", model="gpt-5.3-codex")
+    )
+    resp = engine.generate(
+        base.LLMRequest(prompt="Audit paper.", json_schema=wrapped)
+    )
+    assert resp.parsed_json == {"findings": [], "optional_note": None}
+
+    norm = captured["schema"]
+    assert "$schema" not in norm
+    assert norm["additionalProperties"] is False
+    assert set(norm["required"]) == {"findings", "optional_note"}
+    assert norm["properties"]["optional_note"]["type"] == ["string", "null"]
+    assert "minLength" not in norm["properties"]["optional_note"]
+
+    cand_norm = norm["properties"]["findings"]["items"]
+    assert "$schema" not in cand_norm and "$id" not in cand_norm
+    assert "suggested_edit" in cand_norm["required"]
+    anchor_norm = cand_norm["properties"]["anchor"]
+    assert anchor_norm["additionalProperties"] is False
+    assert set(anchor_norm["required"]) == set(anchor_norm["properties"].keys())
+    assert "file_path" in anchor_norm["required"]
+    assert anchor_norm["properties"]["file_path"]["type"] == ["string", "null"]
+    assert "minimum" not in anchor_norm["properties"]["page_number"]
 
 
 def test_cli_retries_and_rate_limit_classification(monkeypatch):

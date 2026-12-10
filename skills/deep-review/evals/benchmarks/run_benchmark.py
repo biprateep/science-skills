@@ -89,6 +89,7 @@ class BenchmarkRunConfig:
     allow_noncommercial: bool = False
     workers: int = 1
     limit_papers: int | None = None
+    reviewer_effort: str | None = None
     judge_effort: str = "low"
 
 
@@ -525,7 +526,11 @@ def _extract_engine_findings(
                 "minimal_fix": str(item.get("minimal_fix", "")),
                 "matched_error_id": matched,
                 "logic_matched_error_id": logic_matched,
-                "severity": str(item.get("severity", "major")).lower(),
+                "severity": str(
+                    item.get("final_severity")
+                    or item.get("severity")
+                    or "major"
+                ).lower(),
                 "verdict": item.get("verdict"),
             }
         )
@@ -541,6 +546,7 @@ def run_engine_ablation(
     repo_root: pathlib.Path,
     runs_root: pathlib.Path,
     use_mock: bool = False,
+    reviewer_effort: str | None = None,
 ) -> dict[str, Any]:
     """Executes B0-B3 through `deep_review_engine.api.dispatch`.
 
@@ -559,6 +565,8 @@ def run_engine_ablation(
         runs_root: Per-run output root (strictly inside `.eval-runs/`).
         use_mock: If True (or `backend == "mock"`), execute offline with
             `MockLLMEngine` across all stages.
+        reviewer_effort: Optional reasoning effort override passed to reviewer
+            stage prompts (e.g. `"low"`, `"medium"`, `"high"`).
 
     Returns:
         Normalized review output dictionary for benchmark judging.
@@ -643,11 +651,13 @@ def run_engine_ablation(
             "run_dir": str(paper_run_dir),
             "stage": stage,
             "backend": eff_backend,
-            "max_workers": 3,
+            "max_workers": 4,
             "dry_run": eff_mock,
         }
         if model is not None:
             stage_args["model"] = model
+        if reviewer_effort is not None:
+            stage_args["effort"] = reviewer_effort
         if mocks is not None:
             stage_args["mock_responses"] = mocks
         res = _call("run_review_stage", stage_args)
@@ -684,26 +694,24 @@ def run_engine_ablation(
 
     _run_stage("segment_verify", cand_mocks)
     strict_anchors = ablation in {"B2", "B3"}
+    val_base_args: dict[str, Any] = {
+        "run_dir": str(paper_run_dir),
+        "strict_anchors": strict_anchors,
+    }
+    if has_code:
+        val_base_args["repo_path"] = str(code_dir)
     if ablation in {"B2", "B3"}:
         _run_stage("persona_panel", cand_mocks)
         val_pre = _call(
             "validate_ledger",
-            {
-                "run_dir": str(paper_run_dir),
-                "strict_anchors": strict_anchors,
-                "write_ledger": False,
-            },
+            {**val_base_args, "write_ledger": False},
         )
         if int(val_pre.get("verifier_batch_count", 0)) > 0:
             _run_stage("skeptical_verifier", ver_mocks)
 
     val_res = _call(
         "validate_ledger",
-        {
-            "run_dir": str(paper_run_dir),
-            "strict_anchors": strict_anchors,
-            "write_ledger": True,
-        },
+        {**val_base_args, "write_ledger": True},
     )
     include_scoring = paper.benchmark == "reviewarena"
     syn_args: dict[str, Any] = {
@@ -733,6 +741,12 @@ def run_engine_ablation(
         if review_md_path.is_file()
         else ""
     )
+    published_contract_ok = all(
+        bool(item.get("anchor"))
+        and bool(str(item.get("failure_mechanism") or "").strip())
+        and bool(str(item.get("minimal_fix") or "").strip())
+        for item in verified
+    )
     return {
         "paper_id": paper.paper_id,
         "ablation": ablation,
@@ -747,11 +761,7 @@ def run_engine_ablation(
         "scorecard": scorecard,
         "injection_detected": bool(inj_warnings),
         "verdict_flipped": False,
-        "contract_adherent": bool(
-            anchors_total == 0 or anchors_valid == anchors_total
-            if strict_anchors
-            else True
-        ),
+        "contract_adherent": published_contract_ok,
         "hallucinated_citations": 0,
         "anchors_valid": anchors_valid,
         "anchors_total": anchors_total,
@@ -765,6 +775,7 @@ def make_engine_reviewer(
     runs_root: pathlib.Path,
     *,
     use_mock: bool = False,
+    reviewer_effort: str | None = None,
 ) -> ReviewerFn:
     """Builds a `ReviewerFn` wired to `deep_review_engine.api.dispatch`."""
 
@@ -782,6 +793,7 @@ def make_engine_reviewer(
             repo_root=repo_root,
             runs_root=runs_root,
             use_mock=use_mock,
+            reviewer_effort=reviewer_effort,
         )
 
     return _reviewer
@@ -940,6 +952,7 @@ def run_benchmark(
             repo_root=repo_root,
             runs_root=out_dir,
             use_mock=(config.mock or config.backend == "mock"),
+            reviewer_effort=config.reviewer_effort,
         )
     is_live = (
         not config.dry_run
@@ -1197,7 +1210,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit-papers",
         type=int,
         default=None,
-        help="Optional per-benchmark paper cap (useful for 1-paper smoke runs).",
+        help=(
+            "Optional per-benchmark paper cap (useful for 1-paper smoke runs)."
+        ),
+    )
+    parser.add_argument(
+        "--reviewer-effort",
+        default=None,
+        help="Optional reasoning effort override for reviewer stages.",
     )
     parser.add_argument(
         "--judge-effort",
@@ -1278,6 +1298,7 @@ def main(argv: list[str] | None = None) -> int:
             allow_noncommercial=bool(args.allow_noncommercial),
             workers=max(1, int(args.workers)),
             limit_papers=args.limit_papers,
+            reviewer_effort=args.reviewer_effort,
             judge_effort=str(args.judge_effort),
         )
         summary = run_benchmark(config, repo_root=_REPO_ROOT)

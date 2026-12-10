@@ -300,6 +300,34 @@ def test_prompts_quarantine_and_stage_packets(tmp_path, monkeypatch):
     assert "extra_algo.py" in capped_meta["code_files_included"]
     assert "truncated extra_algo.py" in capped_pkts["packets"][0]["user_prompt"]
 
+    # Skeptical verifier includes <untrusted_code> when verifying code findings.
+    vb_code_pkts = prompts.prepare_stage_packets(
+        run_dir,
+        "skeptical_verifier",
+        extra_context={
+            "verifier_batches": [
+                {
+                    "batch_id": "vb_01",
+                    "domain_group": "math_method_code",
+                    "findings": [
+                        _sample_candidate(
+                            "c_code",
+                            category="code_equation_mismatch",
+                            location_type="code_file",
+                            file_path="model.py",
+                            exact_quote="return lam * sum(w**2 for w in theta)",
+                        )
+                    ],
+                }
+            ]
+        },
+    )
+    assert vb_code_pkts["packets"][0]["metadata"]["code_files_included"] == [
+        "model.py"
+    ]
+    assert "<untrusted_code>" in vb_code_pkts["packets"][0]["user_prompt"]
+    assert "=== FILE: model.py ===" in vb_code_pkts["packets"][0]["user_prompt"]
+
     pers_pkts = prompts.prepare_stage_packets(run_dir, "persona_panel")
     max_std_personas = config.MODE_BUDGETS["standard"].max_personas
     assert 1 <= pers_pkts["packet_count"] <= max_std_personas
@@ -403,6 +431,20 @@ def test_ledger_polymorphic_anchors_clustering_batch_cap_and_verifier(tmp_path):
     assert len(result["rejected_candidates"]) == 1
     assert result["rejected_candidates"][0]["finding_id"] == "c_bad"
     assert len(result["clusters"]) == 4
+
+    # Verify code_file anchor resolves via code_manifest["repo_path"] when
+    # repo_path=None (and tolerates L0001: numbered prefixes from excerpts).
+    verified_via_manifest, mode_via_manifest, _ = ledger.verify_anchor(
+        {
+            "location_type": "code_file",
+            "file_path": "model.py",
+            "exact_quote": "L0002: return lam * sum(w**2 for w in theta)",
+        },
+        code_manifest=cman,
+        repo_path=None,
+    )
+    assert verified_via_manifest is True
+    assert mode_via_manifest == "code_span"
     # Fast mode hard cap: max 1 verifier batch!
     assert len(result["verifier_batches"]) == 1
     assert result["verifier_batches"][0]["batch_id"] == "vb_01"

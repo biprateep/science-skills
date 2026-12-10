@@ -616,6 +616,9 @@ def prepare_stage_packets(
             )
         budget = config.get_mode_budget(mode)
         capped_batches = list(batches)[: budget.max_verifier_batches]
+        max_code_bytes = int(
+            extra.get("max_code_bytes", DEFAULT_CODE_EXCERPT_MAX_BYTES)
+        )
         for batch in capped_batches:
             b_id = str(batch.get("batch_id", "vb_01"))
             d_group = str(batch.get("domain_group", "mixed"))
@@ -623,12 +626,44 @@ def prepare_stage_packets(
             if batch_size is not None:
                 items = items[: max(1, batch_size)]
             batch_json = json.dumps(items, indent=2, ensure_ascii=False)
+
+            needs_code = any(
+                (
+                    isinstance(item, dict)
+                    and (
+                        str(item.get("category") or "")
+                        == "code_equation_mismatch"
+                        or str(
+                            (item.get("anchor") or {}).get("location_type")
+                            or ""
+                        )
+                        == "code_file"
+                    )
+                )
+                for item in items
+            )
+            code_block = ""
+            included_code_files: list[str] = []
+            if needs_code and (code_manifest or extra.get("code_snippets")):
+                excerpts, included_code_files, _ = _build_code_excerpts(
+                    code_manifest,
+                    extra_snippets=extra.get("code_snippets"),
+                    max_bytes=max_code_bytes,
+                )
+                if excerpts:
+                    code_block = (
+                        "\nCompanion source excerpts (line-numbered, "
+                        "quarantined):\n"
+                        f"{wrap_untrusted(excerpts, 'untrusted_code')}\n"
+                    )
+
             task = (
                 f"You are the Skeptical Verifier for batch {b_id} "
                 f"(domain_group={d_group}).\n"
                 "For EACH finding, construct the strongest charitable defense "
                 "of the manuscript (disproof_attempt) before issuing verdict "
                 "CONFIRMED, DOWNGRADED, REFUTED, or UNVERIFIABLE.\n"
+                f"{code_block}"
                 f"Candidate findings:\n{batch_json}"
             )
             packets.append(
@@ -645,6 +680,7 @@ def prepare_stage_packets(
                         "batch_id": b_id,
                         "domain_group": d_group,
                         "finding_count": len(items),
+                        "code_files_included": included_code_files,
                     },
                 )
             )

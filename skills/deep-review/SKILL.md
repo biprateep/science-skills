@@ -239,7 +239,7 @@ Load only the reference file needed for the current phase:
 - **`references/personas-and-arbitration.md`** — Orthogonal persona authority across all 4 document types, private-profile overrides, and anti-committee-soup synthesis rules.
 - **`references/multimodal-and-code.md`** — Rendered PDF figure/table cross-checking, companion-code AST/SymPy seam auditing, and vision fallback handling.
 - **`references/verification-and-scoring.md`** — Claim–Evidence–Risk ledger contracts, Batched Skeptical Verifier prompt & disproof rules, opt-in post-ledger scoring, consistency lint, and stateful HITL triage.
-- **`references/benchmarks.md`** — Offline CI evals (`manifest.json`), headless `B0–B3` ablation harness, and public benchmarks (PaperAudit-Bench, SPOT 83 + 26-paper slice, PRISM, PRISMM-Bench, REVIEWARENA-EVAL, prompt-injection canaries).
+- **`references/benchmarks.md`** — Offline CI evals (`manifest.json`), release-triggered headless `B0–B3` ablation policy (no scheduled cron) with recorded v0.1.0 live results, and public benchmarks (SPOT 83 + 26-paper slice, SciCoQA, FLAWS, PRISMM-Bench, PRISM, REVIEWARENA-EVAL, opt-in PaperAudit-Bench, and prompt-injection canaries).
 
 ---
 

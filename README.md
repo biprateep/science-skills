@@ -345,7 +345,19 @@ job applications:
   host-native subagents and/or parallel stateless multi-CLI/HTTP worker panels
   (`agy`, `claude`, `codex`, OpenAI-compatible HTTP) behind a dual-mode
   14-tool **MCP Toolbox** (`skills/deep-review/mcp/`), plus offline CI evals
-  and a checkpointed `B0–B3` public benchmark harness (`skills/deep-review/evals/`).
+  and a release-triggered `B0–B3` public benchmark harness (`skills/deep-review/evals/`,
+  no scheduled cron).
+- **Recorded release benchmarks (`v0.1.0`, 2026-12-10)**: controlled live
+  `B0–B3` ablation on the 20-paper fast release-smoke split (`codex` /
+  `gpt-6.2-sol` effort=`low`, cross-family judge `agy` / `gemini-4-carbon-low`,
+  80/80 runs) achieved **0.0% → 80.0% strict / 100.0% logic-aware** recall on
+  real **SciCoQA** paper–code discrepancies when `code_seam` activates in `B3`
+  (replicated on `claude:sonnet` catching the Koopa bug at Rank #1 `F-001`),
+  **40.0%** strict / **50.0%** PAT Math/CS logic-aware recall on **SPOT**, and
+  **0.0%** prompt-injection flip rate with **100.0%** parser-alert & flaw
+  recall across all four ablations (with tighter `B2`/`B3` finding-volume
+  deduplication queued for v0.2; full tables in
+  `skills/deep-review/references/benchmarks.md`).
 
 ### Co-Writer (`skills/co-writer`)
 Writes and rewrites prose in the author's own voice — from rough notes, an
@@ -731,22 +743,23 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
     ([guijinSON/SPOT](https://github.com/guijinSON/SPOT),
     [amphora/SPOT-MetaData](https://huggingface.co/datasets/amphora/SPOT-MetaData),
     **CC-BY-4.0**, open/ungated): retraction/errata-grade stress-test benchmark
-    for `nightly` / `weekly` / `release` tiers (dual-reported as full 83-paper
-    strict Recall+Precision and PAT's 26-paper Math/CS slice).
+    for release-triggered `nightly` / `weekly` / `release` tiers (dual-reported
+    as full 83-paper strict Recall+Precision and PAT's 26-paper Math/CS slice).
   - **SciCoQA** — T. Baumgärtner & I. Gurevych (ACL 2026),
     [arXiv:2601.12910](https://arxiv.org/abs/2601.12910)
     ([UKPLab/scicoqa](https://github.com/UKPLab/scicoqa),
     [HF UKPLab/scicoqa](https://huggingface.co/datasets/UKPLab/scicoqa),
     **CC-BY-4.0** data / **Apache-2.0** code, open/ungated): 92 real and 543
     synthetic paper–code discrepancies with versioned arXiv PDFs and pinned
-    GitHub commits, used in `nightly` / `weekly` / `release` tiers to validate
-    `audit_code_seams`.
+    GitHub commits, used in release-triggered `nightly` / `weekly` / `release`
+    tiers to validate `audit_code_seams`.
   - **FLAWS** — Xi, Rao, Payan & Shah (2025),
     [arXiv:2511.21843](https://arxiv.org/abs/2511.21843)
     ([xasayi/FLAWS](https://github.com/xasayi/FLAWS),
     [HF xasayi/FLAWS](https://huggingface.co/datasets/xasayi/FLAWS), academic /
-    upstream LaTeX licenses): 713 paper–error `.tex` pairs used in `weekly` /
-    `release` tiers for LaTeX ingestion and `Accuracy@10` flaw localization.
+    upstream LaTeX licenses): 713 paper–error `.tex` pairs used in
+    release-triggered `weekly` / `release` tiers for LaTeX ingestion and
+    `Accuracy@10` flaw localization.
   - **PRISM** — Loc et al. (2026), *"PRISM: A Multi-Dimensional Benchmark for
     Evaluating LLM Peer Reviewers"*,
     [arXiv:2605.26730](https://arxiv.org/abs/2605.26730)

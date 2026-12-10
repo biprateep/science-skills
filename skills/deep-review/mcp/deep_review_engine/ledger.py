@@ -63,6 +63,14 @@ def _norm_ws(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+_CODE_LINE_PREFIX_RE = re.compile(r"(?:^|\s)L\d{3,5}:\s*")
+
+
+def _strip_code_line_prefixes(quote: str) -> str:
+    """Strips optional ``L0001: `` prefixes copied from numbered code blocks."""
+    return _norm_ws(_CODE_LINE_PREFIX_RE.sub(" ", quote))
+
+
 def _normalize_severity(raw: Any) -> str:
     """Normalizes severity aliases (e.g. NIT -> SUGGESTION)."""
     val = str(raw or "MINOR").strip().upper()
@@ -192,23 +200,68 @@ def verify_anchor(
         file_rel = str(
             anchor.get("file_path") or anchor.get("code_file") or ""
         ).strip()
-        if repo_path is not None and file_rel:
-            root = pathlib.Path(repo_path).expanduser().resolve()
-            candidate = root if root.is_file() else (root / file_rel).resolve()
-            if candidate.is_file():
-                code_text = _norm_ws(
-                    candidate.read_text(encoding="utf-8", errors="replace")
-                )
-                if quote in code_text or quote.lower() in code_text.lower():
+        eff_repo = (
+            repo_path
+            if repo_path is not None
+            else (code_manifest or {}).get("repo_path")
+        )
+        code_quote = _strip_code_line_prefixes(quote) or quote
+        if eff_repo is not None:
+            root = pathlib.Path(str(eff_repo)).expanduser().resolve()
+            candidates_to_check: list[pathlib.Path] = []
+            if root.is_file():
+                candidates_to_check.append(root)
+            elif file_rel:
+                direct = (root / file_rel).resolve()
+                try:
+                    direct.relative_to(root)
+                    if direct.is_file():
+                        candidates_to_check.append(direct)
+                except ValueError:
+                    pass
+                if not candidates_to_check:
+                    for rel in (code_manifest or {}).get("scanned_files") or []:
+                        rel_str = str(rel)
+                        if (
+                            rel_str == file_rel
+                            or rel_str.endswith(f"/{file_rel}")
+                            or pathlib.Path(rel_str).name == file_rel
+                        ):
+                            alt = (root / rel_str).resolve()
+                            try:
+                                alt.relative_to(root)
+                                if alt.is_file():
+                                    candidates_to_check.append(alt)
+                            except ValueError:
+                                continue
+            for candidate in candidates_to_check:
+                try:
+                    raw_code = candidate.read_text(
+                        encoding="utf-8",
+                        errors="replace",
+                    )
+                except OSError:
+                    continue
+                code_text = _norm_ws(raw_code)
+                if (
+                    quote in code_text
+                    or quote.lower() in code_text.lower()
+                    or code_quote in code_text
+                    or code_quote.lower() in code_text.lower()
+                ):
                     return (
                         True,
                         "code_span",
-                        f"Matched verbatim in code file {file_rel}.",
+                        f"Matched verbatim in code file "
+                        f"{file_rel or candidate.name}.",
                     )
         # Fallback to code_audit_manifest symbol/seam snippets.
         for sym in (code_manifest or {}).get("symbols") or []:
             snip = _norm_ws(str(sym.get("snippet") or ""))
-            if snip and quote.lower() in snip.lower():
+            if snip and (
+                quote.lower() in snip.lower()
+                or code_quote.lower() in snip.lower()
+            ):
                 return (
                     True,
                     "code_span",
@@ -216,7 +269,9 @@ def verify_anchor(
                 )
         for seam in (code_manifest or {}).get("seam_candidates") or []:
             ev = _norm_ws(str(seam.get("evidence") or ""))
-            if ev and quote.lower() in ev.lower():
+            if ev and (
+                quote.lower() in ev.lower() or code_quote.lower() in ev.lower()
+            ):
                 return (
                     True,
                     "code_span",
