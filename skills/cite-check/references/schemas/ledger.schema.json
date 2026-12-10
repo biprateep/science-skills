@@ -1,0 +1,591 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cite-check.local/schemas/ledger.schema.json",
+  "title": "cite-check support ledger read output",
+  "description": "Output contract for cite-check ledger_read(), enforcing verbatim quote/evidence_tag grounding, note requirements, UNVERIFIABLE full-text refusal, and unapproved-proposal invariants.",
+  "type": "object",
+  "required": ["path", "ledger"],
+  "properties": {
+    "path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ledger": {
+      "$ref": "#/$defs/ledger"
+    }
+  },
+  "$defs": {
+    "coordinate_tag": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "resolved_evidence_tag": {
+      "type": "object",
+      "required": ["tag", "at", "end", "source_text"],
+      "properties": {
+        "tag": {
+          "$ref": "#/$defs/coordinate_tag"
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "quote_check": {
+      "type": "object",
+      "required": ["text", "found"],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "found": {
+          "type": "boolean"
+        },
+        "match": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_text": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "tag": {
+          "$ref": "#/$defs/coordinate_tag"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "found": {
+                "const": true
+              }
+            },
+            "required": ["found"]
+          },
+          "then": {
+            "required": ["at", "end", "source_text"]
+          }
+        }
+      ]
+    },
+    "source_snapshot": {
+      "type": "object",
+      "required": [
+        "quality",
+        "sha256",
+        "id",
+        "basis",
+        "source",
+        "version",
+        "extraction",
+        "policy"
+      ],
+      "properties": {
+        "quality": {
+          "type": "object",
+          "required": ["policy", "status", "usable_for_judgment"],
+          "properties": {
+            "policy": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "usable_for_judgment": {
+              "type": "boolean"
+            },
+            "normalization": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "id": {
+          "type": ["string", "null"]
+        },
+        "basis": {
+          "type": ["string", "null"]
+        },
+        "source": {
+          "type": ["string", "null"]
+        },
+        "version": {
+          "type": ["string", "null"]
+        },
+        "extraction": {
+          "type": "string"
+        },
+        "policy": {
+          "type": "string"
+        }
+      }
+    },
+    "atom": {
+      "type": "object",
+      "required": ["atom_id", "start", "end", "text", "citation_ids", "kind"],
+      "properties": {
+        "atom_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        },
+        "byte_start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "byte_end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "citation_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "kind": {
+          "enum": ["cited", "uncited"]
+        },
+        "reason": {
+          "type": ["string", "null"]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "uncited"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["reason"],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "citation_ids": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "proposed_correction": {
+      "type": "object",
+      "required": [
+        "action",
+        "rationale",
+        "replacement_text",
+        "author",
+        "approval",
+        "replacement_verified"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "revise-claim",
+            "replace-citation",
+            "remove-claim",
+            "obtain-text"
+          ]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 15
+        },
+        "replacement_text": {
+          "type": ["string", "null"]
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approval": {
+          "const": "unapproved"
+        },
+        "replacement_verified": {
+          "const": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replacement_text": {
+                "type": "string"
+              }
+            },
+            "required": ["replacement_text"]
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "revise-claim"
+              },
+              "replacement_text": {
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "judgment": {
+      "type": "object",
+      "required": [
+        "context_hash",
+        "source_identity",
+        "source_cache_id",
+        "key",
+        "id",
+        "claim",
+        "verdict",
+        "basis",
+        "quotes",
+        "recorded"
+      ],
+      "properties": {
+        "context_hash": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_identity": {
+          "$ref": "#/$defs/source_snapshot"
+        },
+        "source_cache_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "claim": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verdict": {
+          "enum": [
+            "SUPPORTS",
+            "PARTIAL",
+            "UNSUPPORTED",
+            "CONTRADICTS",
+            "UNVERIFIABLE"
+          ]
+        },
+        "basis": {
+          "enum": ["fulltext", "readme", "abstract", "none"]
+        },
+        "quotes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quote_check"
+          }
+        },
+        "evidence_tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resolved_evidence_tag"
+          }
+        },
+        "directly_verifiable": {
+          "type": ["boolean", "null"]
+        },
+        "unambiguously_attributed": {
+          "type": ["boolean", "null"]
+        },
+        "note": {
+          "type": ["string", "null"]
+        },
+        "judge": {
+          "type": ["string", "null"]
+        },
+        "file": {
+          "type": ["string", "null"]
+        },
+        "line": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "recorded": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sentence_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tex_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "context": {
+          "type": "string"
+        },
+        "atom_id": {
+          "type": ["string", "null"]
+        },
+        "decomposition_id": {
+          "type": ["string", "null"]
+        },
+        "atom": {
+          "$ref": "#/$defs/atom"
+        },
+        "proposed_correction": {
+          "$ref": "#/$defs/proposed_correction"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "enum": ["SUPPORTS", "PARTIAL", "CONTRADICTS"]
+              }
+            },
+            "required": ["verdict"]
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": ["quotes"],
+                "properties": {
+                  "quotes": {
+                    "contains": {
+                      "type": "object",
+                      "required": ["found"],
+                      "properties": {
+                        "found": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "required": ["evidence_tags"],
+                "properties": {
+                  "evidence_tags": {
+                    "type": "array",
+                    "minItems": 1
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "enum": [
+                  "PARTIAL",
+                  "CONTRADICTS",
+                  "UNSUPPORTED",
+                  "UNVERIFIABLE"
+                ]
+              }
+            },
+            "required": ["verdict"]
+          },
+          "then": {
+            "required": ["note"],
+            "properties": {
+              "note": {
+                "type": "string",
+                "minLength": 15
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "UNVERIFIABLE"
+              },
+              "basis": {
+                "const": "fulltext"
+              }
+            },
+            "required": ["verdict", "basis"]
+          },
+          "then": {
+            "properties": {
+              "source_identity": {
+                "properties": {
+                  "quality": {
+                    "properties": {
+                      "usable_for_judgment": {
+                        "const": false
+                      }
+                    },
+                    "required": ["usable_for_judgment"]
+                  }
+                },
+                "required": ["quality"]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "SUPPORTS"
+              }
+            },
+            "required": ["verdict"]
+          },
+          "then": {
+            "not": {
+              "required": ["proposed_correction"]
+            }
+          }
+        }
+      ]
+    },
+    "decomposition": {
+      "type": "object",
+      "required": [
+        "sentence_id",
+        "tex_path",
+        "atoms",
+        "decomposition_id",
+        "file",
+        "claim"
+      ],
+      "properties": {
+        "sentence_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tex_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "claim": {
+          "type": "string"
+        },
+        "context": {
+          "type": "string"
+        },
+        "citation_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "offset_unit": {
+          "type": "string"
+        },
+        "decomposition_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "atoms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/atom"
+          }
+        }
+      }
+    },
+    "ledger": {
+      "type": "object",
+      "required": ["version", "entries"],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "entries": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/judgment"
+          }
+        },
+        "decompositions": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/decomposition"
+          }
+        }
+      }
+    }
+  }
+}

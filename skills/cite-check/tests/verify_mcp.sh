@@ -198,7 +198,7 @@ expect 'r["source"] in ("inspire", "arxiv") and "1706.03762" in r["bibtex"]' "bi
 check "bibtex: fake id has none" 1 "$PY" "$SERVER" call fetch_bibtex '{"identifier": "2599.99999"}'
 
 check "verify_bib: fixture" 1 "$PY" "$SERVER" call verify_bib "{\"bib_path\": \"$W/sample.bib\", \"tex_path\": \"$W/sample.tex\"}"
-expect 'dict((e["key"], e["status"]) for e in r["entries"]) == {"vaswani2017": "VERIFIED", "einstein1935": "VERIFIED", "planck2015": "FOUND", "wrongdoi2020": "MISMATCH", "fake2023": "UNRESOLVED", "unused1": "UNRESOLVED"}' "verify_bib: VERIFIED / FOUND-by-search / MISMATCH (real DOI, wrong title) / UNRESOLVED as designed"
+expect 'dict((e["key"], e["status"]) for e in r["entries"]) == {"vaswani2017": "VERIFIED", "einstein1935": "VERIFIED", "planck2015": "FOUND", "wrongdoi2020": "MISMATCH", "fake2023": "NOT_FOUND", "unused1": "NOT_FOUND"}' "verify_bib: VERIFIED / FOUND-by-search / MISMATCH (real DOI, wrong title) / NOT_FOUND as designed"
 
 check "bib_add: replace hand-written entry + add by DOI" 0 "$PY" "$SERVER" call bib_add "{\"bib_path\": \"$W/sample.bib\", \"tex_path\": \"$W/sample.tex\", \"replace\": true, \"items\": [{\"identifier\": \"10.1051/0004-6361/201525830\", \"key\": \"planck2015\"}, {\"identifier\": \"arXiv:1706.03762\", \"key\": \"dup\"}]}"
 expect '[x["status"] for x in r["results"]] == ["replaced", "added"]' "bib_add: statuses"

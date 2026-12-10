@@ -99,7 +99,8 @@ def _given_initial(name: str) -> str:
     return given[:1].lower()
 
 def _score_candidate(c: dict, title, author, initial, year, words) -> dict:
-    s, d = 0.0, {}
+    s: float = 0.0
+    d: dict[str, Any] = {}
     if title:
         d["title_similarity"] = _engine_text._title_sim(title, c.get("title", ""))
         s += 100 * d["title_similarity"]
@@ -131,6 +132,9 @@ def _score_candidate(c: dict, title, author, initial, year, words) -> dict:
         s += min(5.0, math.log10(c["citation_count"] + 1))
     d["score"] = round(s, 1)
     return d
+
+_AUTOCOMPLETE_SIM_THRESHOLD = 0.75
+
 
 def _confidence(d: dict, title, author, year) -> str:
     sim, fam, yd = d.get("title_similarity"), d.get("first_author_match"), d.get("year_delta")
@@ -200,6 +204,8 @@ def search_citation(
             "error": "Invalid search arguments or unknown registry selector.",
             "candidates": [],
             "n_candidates": 0,
+            "registries_checked": {},
+            "registry_errors": {},
             "errors": {},
         }
     h = _parse_hint(hint) if hint else {}
@@ -230,14 +236,18 @@ def search_citation(
             "error": "give a title/query, author+year hint, or sentence context"
         }
 
-    enabled = list(
+    requested = list(
         dict.fromkeys(
             registries
             if registries is not None
             else ["ads", "arxiv", "crossref", "openalex", "inspire"]
         )
     )
-    if not _engine_credentials._ads_token():
+    registries_checked: dict[str, str] = {}
+    enabled = list(requested)
+    if not _engine_credentials._ads_token():  # noqa: SLF001
+        if "ads" in enabled:
+            registries_checked["ads"] = "skipped"
         enabled = [r for r in enabled if r != "ads"]
     fns = {
         "ads": _engine_registry_clients._ads_search,
@@ -250,31 +260,88 @@ def search_citation(
         "pubmed": _engine_registry_clients._pubmed_search,
         "dblp": _engine_registry_clients._dblp_search,
     }
-    kwargs = dict(title=title, author=author, words=words or None, year=year)
-
-    def run(name):
+    def run(
+        name: str,
+    ) -> tuple[str, list[Any], str | None, str | None]:
         try:
-            budget = _engine_budgets._request_budget.get()
+            budget = _engine_budgets._request_budget.get()  # noqa: SLF001
             if budget is not None:
                 budget.reserve("search")
-            return name, fns[name](**kwargs), None
-        except Exception as exc:  # one registry down must not sink the search
-            return name, [], f"{type(exc).__name__}: {exc}"
+            return (
+                name,
+                fns[name](
+                    title=title,
+                    author=author,
+                    words=words or None,
+                    year=year,
+                ),
+                None,
+                None,
+            )
+        except Exception as exc:  # noqa: BLE001
+            # One registry down must not sink the search.
+            outcome = (
+                "budget-exhausted"
+                if isinstance(exc, _engine_budgets.BudgetExhaustedError)
+                else getattr(exc, "outcome", "unavailable")
+            )
+            return name, [], f"{type(exc).__name__}: {exc}", str(outcome)
 
-    records, errors = [], {}
+    records: list[Any] = []
+    errors: dict[str, str] = {}
+    registry_errors: dict[str, dict[str, str]] = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
-        for name, recs, err in _engine_budgets._context_map(
+        for name, recs, err, outcome in _engine_budgets._context_map(  # noqa: SLF001
             ex, run, [r for r in enabled if r in fns]
         ):
             records += recs
             if err:
                 errors[name] = err
+                registry_errors[name] = {
+                    "outcome": outcome or "unavailable",
+                    "error": err,
+                }
+                registries_checked[name] = "error"
+            else:
+                registries_checked[name] = "ok"
+    ordered_checked = {
+        name: registries_checked.get(name, "skipped") for name in requested
+    }
     records.sort(key=lambda r: -_engine_resolution._AUTHORITY.get(r["registry"], 0))
     scored = []
     discoveries = [record for record in records if record.get("discovery_only")]
     established = [
         record for record in records if not record.get("discovery_only")
     ]
+    if (
+        title
+        and "openalex" in enabled
+        and "openalex" not in errors
+        and established
+    ):
+        best_sim = max(
+            _engine_text._title_sim(title, rec.get("title", ""))  # noqa: SLF001
+            for rec in established
+        )
+        if best_sim < _AUTOCOMPLETE_SIM_THRESHOLD:
+            try:
+                budget = _engine_budgets._request_budget.get()  # noqa: SLF001
+                if budget is not None:
+                    budget.reserve("search")
+                ac_recs = _engine_registry_clients.openalex_autocomplete_works(
+                    title
+                )
+                if ac_recs:
+                    established.extend(ac_recs)
+                    established.sort(
+                        key=lambda r: -_engine_resolution._AUTHORITY.get(  # noqa: SLF001
+                            r["registry"], 0
+                        )
+                    )
+            except Exception as exc:  # noqa: BLE001
+                errors["openalex_autocomplete"] = (
+                    f"{type(exc).__name__}: {exc}"
+                )
     for c in _merge_candidates(established):
         d = _score_candidate(c, title, author, initial, year, words)
         d["confidence"] = _confidence(d, title, author, year)
@@ -328,6 +395,8 @@ def search_citation(
             "hint": hint,
         },
         "registries": enabled,
+        "registries_checked": ordered_checked,
+        "registry_errors": registry_errors,
         "errors": errors,
         "n_candidates": len(scored),
         "candidates": scored[:max_results],

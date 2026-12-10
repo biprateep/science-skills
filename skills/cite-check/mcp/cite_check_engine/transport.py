@@ -172,19 +172,95 @@ def _throttle(host: str) -> None:
     if not acquired:
         budget.stop("deadline-waiting-for-throttle")
     try:
-        if budget is not None:
-            budget.remaining()
-        wait = _engine_config._host_last.get(host, 0.0) + interval - time.monotonic()
-        if wait > 0:
-            _engine_budgets._budget_sleep(wait)
-        _engine_config._host_last[host] = time.monotonic()
+        while True:
+            if budget is not None:
+                budget.remaining()
+            with _engine_config._host_lock:  # noqa: SLF001
+                last = _engine_config._host_last.get(host, 0.0)  # noqa: SLF001
+            wait = last + interval - time.monotonic()
+            if wait > 0:
+                _engine_budgets._budget_sleep(wait)  # noqa: SLF001
+            now = time.monotonic()
+            with _engine_config._host_lock:  # noqa: SLF001
+                current = _engine_config._host_last.get(  # noqa: SLF001
+                    host, 0.0
+                )
+                if current > last:
+                    continue
+                _engine_config._host_last[host] = max(now, current)  # noqa: SLF001
+                break
     finally:
         lock.release()
 
 
-def _retry_delay(value: str | None, attempt: int) -> float:
-    """Bound delta/date Retry-After and fall back on malformed values."""
-    fallback = min(2.0 ** min(attempt, 5), 30.0)
+def _record_host_cooldown(host: str, delay: float) -> None:
+    """Advance a host's monotonic cooldown timestamp across threads."""
+    host_key = host.lower()
+    interval = _engine_config._HOST_INTERVAL.get(host_key, 0.2)  # noqa: SLF001
+    cooldown = max(float(delay), interval)
+    target_last = time.monotonic() + cooldown - interval
+    with _engine_config._host_lock:  # noqa: SLF001
+        prev = _engine_config._host_last.get(host_key, 0.0)  # noqa: SLF001
+        if target_last > prev:
+            _engine_config._host_last[host_key] = target_last  # noqa: SLF001
+
+
+def _host_circuit_open(host: str) -> bool:
+    """Return True while a persistently 429-throttled host is cooled down."""
+    host_key = host.lower()
+    now = time.monotonic()
+    with _engine_config._host_lock:  # noqa: SLF001
+        until = _engine_config._host_circuit_until.get(  # noqa: SLF001
+            host_key, 0.0
+        )
+    return now < until
+
+
+def _host_is_half_open(host: str) -> bool:
+    """Return True when a host just exited a 429 circuit-breaker window."""
+    host_key = host.lower()
+    threshold = _engine_config._HOST_429_CIRCUIT_THRESHOLD  # noqa: SLF001
+    with _engine_config._host_lock:  # noqa: SLF001
+        streak = _engine_config._host_429_streak.get(  # noqa: SLF001
+            host_key, 0
+        )
+    return streak >= threshold
+
+
+def _record_host_429_exhausted(host: str) -> None:
+    """Track consecutive exhausted 429s and open the host circuit on bursts."""
+    host_key = host.lower()
+    threshold = _engine_config._HOST_429_CIRCUIT_THRESHOLD  # noqa: SLF001
+    open_secs = _engine_config._HOST_429_CIRCUIT_OPEN_SECONDS  # noqa: SLF001
+    with _engine_config._host_lock:  # noqa: SLF001
+        streak = (
+            _engine_config._host_429_streak.get(host_key, 0) + 1  # noqa: SLF001
+        )
+        _engine_config._host_429_streak[host_key] = streak  # noqa: SLF001
+        if streak >= threshold:
+            _engine_config._host_circuit_until[host_key] = (  # noqa: SLF001
+                time.monotonic() + open_secs
+            )
+
+
+def _record_host_success(host: str) -> None:
+    """Clear 429 circuit-breaker state after a non-429 response."""
+    host_key = host.lower()
+    with _engine_config._host_lock:  # noqa: SLF001
+        _engine_config._host_429_streak.pop(host_key, None)  # noqa: SLF001
+        _engine_config._host_circuit_until.pop(host_key, None)  # noqa: SLF001
+
+
+def _retry_delay(
+    value: str | None, attempt: int, host: str = ""
+) -> float:
+    """Bound delta/date Retry-After and honor host minimum interval."""
+    interval = (
+        _engine_config._HOST_INTERVAL.get(host.lower(), 0.0)  # noqa: SLF001
+        if host
+        else 0.0
+    )
+    fallback = min(max(2.0 ** min(attempt, 5), interval), 30.0)
     if not isinstance(value, str) or not value.strip() or len(value) > 256:
         return fallback
     try:
@@ -197,7 +273,9 @@ def _retry_delay(value: str | None, attempt: int) -> float:
             delay = max(0.0, date.timestamp() - time.time())
         except (ValueError, TypeError, OverflowError):
             return fallback
-    return min(delay, 30.0) if math.isfinite(delay) and delay >= 0 else fallback
+    if math.isfinite(delay) and delay >= 0:
+        return min(max(delay, interval), 30.0)
+    return fallback
 
 
 def _request_headers(headers: dict | None) -> dict[str, str]:
@@ -302,8 +380,12 @@ def _http_request(url: str, method: str = "GET", data: bytes | None = None, head
         except (OSError, ValueError, KeyError, TypeError, _engine_quality.SourceLimitError):
             pass
     host = urllib.parse.urlparse(url).netloc
+    if _host_circuit_open(host):
+        return 429, (b"" if binary else "")
     last_error = None
     attempts = retries if method in {"GET", "HEAD"} else 1
+    if attempts > 1 and _host_is_half_open(host):
+        attempts = 1
     for attempt in range(1, attempts + 1):
         _throttle(host)
         req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
@@ -311,6 +393,7 @@ def _http_request(url: str, method: str = "GET", data: bytes | None = None, head
             with _budget_open(req, timeout=timeout) as resp:
                 raw = b"" if method == "HEAD" else _budget_read(resp, max_bytes=limit)
                 status = resp.status
+            _record_host_success(host)
             body = raw if binary else raw.decode("utf-8", errors="replace")
             if cache and not binary and status == 200:
                 _engine_persistence._atomic_write(path, json.dumps(
@@ -318,13 +401,29 @@ def _http_request(url: str, method: str = "GET", data: bytes | None = None, head
                 ))
             return status, body
         except urllib.error.HTTPError as exc:
-            if exc.code in (429, 500, 502, 503, 504) and attempt < attempts:
-                retry_after = exc.headers.get("Retry-After") if exc.headers else None
-                delay = _retry_delay(retry_after, attempt)
+            if exc.code == 429:
+                retry_after = (
+                    exc.headers.get("Retry-After") if exc.headers else None
+                )
+                delay = _retry_delay(retry_after, attempt, host=host)
+                _record_host_cooldown(host, delay)
+                if attempt < attempts:
+                    exc.close()
+                    _engine_budgets._budget_sleep(delay)  # noqa: SLF001
+                    last_error = exc
+                    continue
+                _record_host_429_exhausted(host)
+            elif exc.code in (500, 502, 503, 504) and attempt < attempts:
+                retry_after = (
+                    exc.headers.get("Retry-After") if exc.headers else None
+                )
+                delay = _retry_delay(retry_after, attempt, host=host)
                 exc.close()
-                _engine_budgets._budget_sleep(delay)
+                _engine_budgets._budget_sleep(delay)  # noqa: SLF001
                 last_error = exc
                 continue
+            else:
+                _record_host_success(host)
             try:
                 body = (b"" if binary else "" if method == "HEAD" else _budget_read(exc, max_bytes=limit).decode(
                     "utf-8", errors="replace"
@@ -339,7 +438,9 @@ def _http_request(url: str, method: str = "GET", data: bytes | None = None, head
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last_error = exc
             if attempt < attempts:
-                _engine_budgets._budget_sleep(_retry_delay(None, attempt))
+                _engine_budgets._budget_sleep(  # noqa: SLF001
+                    _retry_delay(None, attempt, host=host)
+                )
                 continue
     raise RuntimeError(f"{host}: {type(last_error).__name__}: {last_error}")
 

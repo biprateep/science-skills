@@ -6,6 +6,7 @@ from typing import Any
 import unicodedata
 
 from cite_check_engine import config
+from cite_check_engine import pdf_cleaning as _engine_pdf_cleaning
 
 POLICY = "source-quality-v1"
 INTAKE_POLICY = "bounded-source-v1"
@@ -198,8 +199,7 @@ def current(meta: dict[str, Any], text: str) -> dict[str, Any]:
     normalization = meta.get("normalization")
     if not isinstance(normalization, list) or any(
         not isinstance(value, str)
-        or value
-        not in {"whitespace", "line-dehyphenation", "references-removed"}
+        or value not in _engine_pdf_cleaning.ALL_NORMALIZATION_PASSES
         for value in normalization
     ):
         normalization = []

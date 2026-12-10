@@ -28,7 +28,12 @@ markers can feed the same atomic registration, independent judgment and
 audit workflow. Pass the official bibliography explicitly where needed.
 
 PDF page extraction and manually mapped numeric/author-year citations are
-review inputs. `register_input` binds exact marker spans to keys, not to a
+review inputs. On Markdown, plain-text and PDF inputs, `extract_cites` also
+surfaces deterministic `bibliography_section` boundaries, parsed
+`bibliography_candidates` (with `L<line>` anchors and matched identifiers),
+and embedded PDF `/URI` links (`pdf_links`, `pdf_links_by_page`) to recover
+DOIs, arXiv IDs, bibcodes, and repository URLs hidden behind clickable PDF
+links. `register_input` binds exact marker spans to keys, not to a
 verified work identity; changing the source, extraction or mapping invalidates
 the prior mapping/obligations. Inline bibliography entries remain original
 printed-reference evidence. A same-key official sidecar cannot establish that
@@ -110,15 +115,22 @@ for each sentence in ex.sentences with a non-nocite occurrence:
     # One span for simple assertions; split compound assertions.
     # Explicit citation IDs; preserve any uncited scope with kind + reason.
 for each key with status VERIFIED or FOUND:
-    fetch_text(id, version=version)             # same pin as the bibliography; pdf_path= if supplied
-    find_passages(id, [claim for every instance of key], version=version)
+    fetch_text(id, version=version, pdf_dir=local_pdf_dir)
+    # same pin as the bibliography; pdf_path= for one file or pdf_dir= for a folder of local PDFs
+    find_passages(id, [claim for every instance of key], version=version,
+                  full_text=True, general_context=glossary,
+                  wrap_untrusted_blocks=True)
+    # Batch at most CLAIMS_PER_CALL = 8 claims per judge call; single-claim fallback on truncation.
     judge  ← independent subagent, prompt in references/support.md
     record_support(workdir, key, claim=instance.claim, context=instance.context,
-                   verdict=verdict, identifier=id, quotes=quotes, note=note,
+                   verdict=verdict, identifier=id, quotes=quotes,
+                   evidence_tags=evidence_tags, note=note,
+                   directly_verifiable=directly_verifiable,
+                   unambiguously_attributed=unambiguously_attributed,
                    judge=…, version=version, tex_path=tex_path,
                    occurrence_id=instance.occurrence_id, atom_id=atom.atom_id)
     # Repeat for each attached atom, including registered single-span sentences.
-audit(tex_path, policy="submission-ready")  # require explicit readiness
+audit(tex_path, policy="submission-ready")  # or policy="exploratory" for external manuscripts
 ```
 
 The judge receives the exact atom, full extracted sentence/context, all
@@ -152,8 +164,40 @@ fresh judgments, even when the prose did not change.
 The caller never records a verdict it decided itself while writing; the
 judge is a separate invocation (or a separate, later pass with the passages
 in front of it). `record_support` enforces the evidence rules mechanically —
-a SUPPORTS without a verbatim quote is rejected — so the ledger cannot be
-narrated into a pass.
+a SUPPORTS without a verbatim quote or valid coordinate tag (`evidence_tags`)
+is rejected — so the ledger cannot be narrated into a pass. When
+`directly_verifiable` or `unambiguously_attributed` flags are passed, they are
+recorded explicitly alongside the verdict rather than skipping claims.
+
+## Auditing external manuscripts (review skills)
+
+Skills that review an **external or pre-existing manuscript** (a colleague's
+LaTeX + hand-written `.bib`, a journal submission with inline
+`\begin{thebibliography}`, a Markdown draft, or a standalone `.pdf`) have a
+different posture from authoring skills like `co-writer` and `co-scientist`:
+
+- **Use `policy="exploratory"` for `audit` and `correction_report`.** External
+  manuscripts were not authored with `bib_add`, so missing `cite-check` export
+  receipts are expected and must not be reported as manuscript fabrications.
+  Reserve `policy="submission-ready"` for manuscripts authored or finalized
+  in-house with `cite-check`.
+- **Consume `extract_cites` review fields honestly.** On standalone PDFs or
+  Markdown/text drafts without `.bib` files, use `bibliography_section`,
+  `bibliography_candidates`, and `pdf_links` / `pdf_links_by_page` to recover
+  references and embedded DOIs/arXiv IDs, and report `scope_complete=false` /
+  `review_only=true` transparently in the review's coverage disclosure.
+- **Ingest user-supplied PDFs via `pdf_dir`.** Pass `pdf_dir=` to `fetch_text`
+  so newly supplied paywalled PDFs are matched by ID/key or title and cached
+  incrementally without re-judging unchanged papers.
+- **Keep grey literature in the review-only web lane.** Non-DOI reports, blog
+  posts, and slides that fail official registries follow the web-verification
+  protocol in [registries.md](registries.md) without fabricating official
+  BibTeX entries.
+- **Validate inter-skill outputs against Draft 2020-12 schemas.** Validate
+  consumed `audit.json`, `corrections.json`, `ledger.json`, and `extract_cites`
+  payloads against `references/schemas/` (`audit.schema.json`,
+  `corrections.schema.json`, `ledger.schema.json`,
+  `extract_cites.schema.json`) rather than coupling to internal Python code.
 
 ## Bounded verification progress
 

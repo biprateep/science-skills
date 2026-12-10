@@ -1,0 +1,675 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cite-check.local/schemas/audit.schema.json",
+  "title": "cite-check audit report",
+  "description": "Output contract for cite-check audit() and .cite-check/audit.json, enforcing submission-readiness, policy, completeness, and coverage invariants.",
+  "type": "object",
+  "required": [
+    "ok",
+    "complete",
+    "input_complete",
+    "policy",
+    "submission_ready",
+    "coverage",
+    "failures",
+    "warnings"
+  ],
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "input_complete": {
+      "type": "boolean"
+    },
+    "policy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "submission_ready": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": "string",
+      "minLength": 1
+    },
+    "coverage": {
+      "$ref": "#/$defs/coverage"
+    },
+    "tex": {
+      "type": "string",
+      "minLength": 1
+    },
+    "bibs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "n_instances": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_keys": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "existence_counts": {
+      "$ref": "#/$defs/count_map"
+    },
+    "support_counts": {
+      "$ref": "#/$defs/count_map"
+    },
+    "support_missing": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_support_requirements": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_atomic_requirements": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_uncited_atoms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "uncited_atoms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/uncited_atom"
+      }
+    },
+    "unofficial_entries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "provenance_checks": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/provenance_check"
+      }
+    },
+    "publication_status": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "failures": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "checked": {
+      "type": "string",
+      "minLength": 1
+    },
+    "input_format": {
+      "type": ["string", "null"]
+    },
+    "scope_complete": {
+      "type": ["boolean", "null"]
+    },
+    "review_only": {
+      "type": ["boolean", "null"]
+    },
+    "diagnostics": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object"
+      }
+    },
+    "inline_bibliography": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object"
+      }
+    },
+    "extraction_metadata": {
+      "type": ["object", "null"]
+    },
+    "source_texts": {
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "bibliography_locations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "corrections": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "source_files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": ["files", "ledger", "sources"],
+      "properties": {
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "null"]
+          }
+        },
+        "ledger": {
+          "type": ["string", "null"]
+        },
+        "sources": {
+          "type": "object"
+        },
+        "exports": {
+          "type": "object"
+        },
+        "input_backend": {
+          "type": ["object", "null"]
+        }
+      }
+    },
+    "report": {
+      "type": "string",
+      "minLength": 1
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "not": {
+          "required": ["error"]
+        }
+      },
+      "then": {
+        "properties": {
+          "policy": {
+            "enum": ["exploratory", "submission-ready"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "submission_ready": {
+            "const": true
+          }
+        },
+        "required": ["submission_ready"]
+      },
+      "then": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "complete": {
+            "const": true
+          },
+          "input_complete": {
+            "const": true
+          },
+          "policy": {
+            "const": "submission-ready"
+          },
+          "failures": {
+            "maxItems": 0
+          },
+          "review_only": {
+            "const": false
+          },
+          "scope_complete": {
+            "const": true
+          },
+          "coverage": {
+            "properties": {
+              "existence": {
+                "properties": {
+                  "complete": {
+                    "const": true
+                  }
+                }
+              },
+              "provenance": {
+                "properties": {
+                  "complete": {
+                    "const": true
+                  }
+                }
+              },
+              "support": {
+                "properties": {
+                  "complete": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "not": {
+          "required": ["error"]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": ["ok"]
+      },
+      "then": {
+        "properties": {
+          "failures": {
+            "maxItems": 0
+          }
+        },
+        "not": {
+          "required": ["error"]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": false
+          }
+        },
+        "required": ["ok"]
+      },
+      "then": {
+        "properties": {
+          "submission_ready": {
+            "const": false
+          }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "failures": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": ["error"]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "complete": {
+            "const": true
+          }
+        },
+        "required": ["complete"]
+      },
+      "then": {
+        "properties": {
+          "input_complete": {
+            "const": true
+          },
+          "coverage": {
+            "properties": {
+              "existence": {
+                "properties": {
+                  "complete": {
+                    "const": true
+                  }
+                }
+              },
+              "provenance": {
+                "properties": {
+                  "complete": {
+                    "const": true
+                  }
+                }
+              },
+              "support": {
+                "properties": {
+                  "complete": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["error"]
+      },
+      "then": {
+        "properties": {
+          "ok": {
+            "const": false
+          },
+          "complete": {
+            "const": false
+          },
+          "submission_ready": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "policy": {
+            "const": "exploratory"
+          }
+        },
+        "required": ["policy"]
+      },
+      "then": {
+        "properties": {
+          "submission_ready": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "review_only": {
+            "const": true
+          }
+        },
+        "required": ["review_only"]
+      },
+      "then": {
+        "properties": {
+          "input_complete": {
+            "const": false
+          },
+          "submission_ready": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope_complete": {
+            "const": false
+          }
+        },
+        "required": ["scope_complete"]
+      },
+      "then": {
+        "properties": {
+          "input_complete": {
+            "const": false
+          },
+          "complete": {
+            "const": false
+          },
+          "submission_ready": {
+            "const": false
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "count_map": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "rate": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "coverage_axis": {
+      "type": "object",
+      "required": [
+        "expected",
+        "assessed",
+        "verified",
+        "counts",
+        "complete",
+        "assessment_rate",
+        "verification_rate"
+      ],
+      "properties": {
+        "expected": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "observed_expected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "assessed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "counts": {
+          "$ref": "#/$defs/count_map"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "assessment_rate": {
+          "$ref": "#/$defs/rate"
+        },
+        "verification_rate": {
+          "$ref": "#/$defs/rate"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "expected": {
+                "type": "null"
+              }
+            },
+            "required": ["expected"]
+          },
+          "then": {
+            "properties": {
+              "complete": {
+                "const": false
+              },
+              "assessment_rate": {
+                "type": "null"
+              },
+              "verification_rate": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["existence", "provenance", "support"],
+      "properties": {
+        "existence": {
+          "$ref": "#/$defs/coverage_axis"
+        },
+        "provenance": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/coverage_axis"
+            },
+            {
+              "required": ["declared", "declaration_rate", "assurance"],
+              "properties": {
+                "declared": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "declaration_rate": {
+                  "$ref": "#/$defs/rate"
+                },
+                "assurance": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          ]
+        },
+        "support": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/coverage_axis"
+            },
+            {
+              "required": [
+                "basis_counts",
+                "unresolved_decompositions",
+                "atomic_total_known",
+                "unit"
+              ],
+              "properties": {
+                "basis_counts": {
+                  "$ref": "#/$defs/count_map"
+                },
+                "unresolved_decompositions": {
+                  "type": ["integer", "null"],
+                  "minimum": 0
+                },
+                "atomic_total_known": {
+                  "type": "boolean"
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "detail": {
+          "type": ["string", "null"]
+        },
+        "key": {
+          "type": ["string", "null"]
+        },
+        "status": {
+          "type": ["string", "null"]
+        },
+        "verdict": {
+          "type": ["string", "null"]
+        },
+        "file": {
+          "type": ["string", "null"]
+        },
+        "line": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        }
+      }
+    },
+    "uncited_atom": {
+      "type": "object",
+      "required": [
+        "sentence_id",
+        "file",
+        "claim",
+        "atom_id",
+        "atom",
+        "reason",
+        "verified"
+      ],
+      "properties": {
+        "sentence_id": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "claim": {
+          "type": "string"
+        },
+        "atom_id": {
+          "type": "string"
+        },
+        "atom": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verified": {
+          "const": false
+        }
+      }
+    },
+    "provenance_check": {
+      "type": "object",
+      "required": ["status", "detail"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "detail": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

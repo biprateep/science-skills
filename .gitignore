@@ -41,3 +41,7 @@ skills/co-writer/eval/runs/
 /evals/runners.local.json
 /evals/baselines.local/
 node_modules/
+
+# cite-check public benchmark downloaded corpora and run reports.
+/.benchmark-cache/
+/.benchmark-runs/

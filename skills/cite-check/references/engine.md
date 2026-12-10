@@ -18,21 +18,32 @@ atomic claim or weaken strict audit readiness.
 | Low-level operations | `identifiers`, `text`, `parsing`, `persistence` | Identifier normalization, text utilities, BibTeX parsing, locks and atomic file operations |
 | Network and credentials | `transport`, `network_pool`, `credentials` | HTTP/cache/retry/throttle behavior, pooled connections and secret access/storage |
 | Registry work | `registry_clients`, `resolution`, `discovery`, `bibliography`, `export_provenance`, `publication_status` | Provider adapters, canonical identity/version resolution, candidate ranking, official exports, bounded receipts, directional publication updates and bibliography checks |
-| Manuscripts and evidence | `manuscripts`, `acquisition`, `evidence` | Input extraction/mappings, source retrieval/snapshots, atomic claims and stored independent judgments |
-| Audit and reports | `findings`, `reports`, `freshness`, `audit`, `reporting`, `jobs` | Finding construction, pure rendering, snapshot checks, audit/report orchestration and resumable verification |
+| Manuscripts and evidence | `manuscripts`, `pdf_cleaning`, `acquisition`, `quality`, `structure`, `evidence` | Input extraction/mappings (incl. embedded PDF `/URI` links and `bibliography_section` / `bibliography_candidates`), deterministic PDF/JATS/GROBID/HTML cleaning, OA source retrieval/snapshots (`fetch_text`), extraction quality gates, hierarchical `(s, p, sent)` structure & `wrap_untrusted`, and passage retrieval (`find_passages`), atomic claims and stored independent judgments (`record_support`) |
+| Audit and reports | `findings`, `reports`, `freshness`, `audit`, `reporting`, `jobs` | Finding construction, pure rendering (Markdown, JSON, and inert pure-CSS tabbed HTML), snapshot checks, audit/report orchestration and resumable verification |
 | Entry points | `api`, `admin` | Static tool registration, CLI/native MCP dispatch, ping and key-management commands |
 
 Cross-module calls refer to the owner module rather than copying a mutable
 setting or a function reference into several modules. Request-budget state,
 HTTP throttle state, cache configuration and request model classes each have
 one owner. A worker thread must receive the current request context through
-the existing propagation helper.
+the existing propagation helper. `find_passages` now lives in `evidence.py`
+(moved from `acquisition.py`) so passage ranking, full-text coordinate tagging,
+`wrap_untrusted` escaping, and `record_support` tag resolution share the same
+`structure.py` boundary.
 
 Parsing and persistence sit below the workflows that use them. Report
 renderers consume results; they do not perform registry lookups or decide
-whether a manuscript is ready. Audit and report orchestration own those
-checks, including the final snapshot comparison before publishing results.
-Package modules do not import the server entry point.
+whether a manuscript is ready. `reports.py` renders `.cite-check/corrections.html`
+as a 100% self-contained, offline, zero-JS, strict-CSP static document
+(`default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; base-uri
+'none'; form-action 'none'`) with HTML-escaped untrusted fields, pure-CSS
+radio/label **All / Bibliography / Claims** tabs, severity/verdict summary
+cards (`RETRACTED`, `MISMATCH`, `NOT_FOUND`, `CONTRADICTS`, `UNSUPPORTED`,
+`PARTIAL`, `UNVERIFIABLE`), 3-axis coverage cards, side-by-side disputed claim
+vs. verbatim cited-paper evidence with `[s, p, sent]` / `[s, p]` coordinate
+badges, and bidirectional finding ↔ source-line links. Audit and report
+orchestration own those checks, including the final snapshot comparison before
+publishing results. Package modules do not import the server entry point.
 
 ## Shared types and runtime checks
 
@@ -52,6 +63,29 @@ Public request dataclasses also have a single definition. Both MCP SDK
 versions therefore see the same model identities and nested validation
 rules. Keep the existing strict fields, defaults and extra-field rules when
 extending a request model.
+
+## Output JSON Schemas
+
+Machine-readable Draft 2020-12 JSON Schemas with cross-field `if/then`
+invariants live under `references/schemas/`:
+
+- [schemas/audit.schema.json](schemas/audit.schema.json) — `.cite-check/audit.json`
+  and `audit` tool output (enforcing that `submission_ready: true` requires
+  `policy == "submission-ready"` and empty blocking errors).
+- [schemas/corrections.schema.json](schemas/corrections.schema.json) —
+  `.cite-check/corrections.json` and `correction_report` output (`policy`,
+  readiness flags, and structured `corrections`).
+- [schemas/ledger.schema.json](schemas/ledger.schema.json) —
+  `.cite-check/ledger.json` and `ledger_read` output (enforcing that
+  `SUPPORTS`, `PARTIAL`, and `CONTRADICTS` verdicts carry non-empty `quotes`
+  or `evidence_tags`).
+- [schemas/extract_cites.schema.json](schemas/extract_cites.schema.json) —
+  `extract_cites` output (`scope_complete`, `review_only`, occurrences,
+  sentences, and optional `bibliography_section`, `bibliography_candidates`,
+  `pdf_links`, and `pdf_links_by_page`).
+
+Downstream skills, CI pipelines, and custom viewers should validate against
+these schemas rather than importing internal `cite_check_engine` modules.
 
 ## Running and installing
 

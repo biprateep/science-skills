@@ -1,0 +1,724 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cite-check.local/schemas/extract_cites.schema.json",
+  "title": "cite-check extract_cites output",
+  "description": "Output contract for cite-check extract_cites(), covering TeX, Markdown, plain text, and PDF manuscripts including scope_complete, review_only, bibliography_section, bibliography_candidates, and embedded PDF URI links.",
+  "type": "object",
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": "string",
+      "minLength": 1
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "input_format": {
+      "enum": ["latex", "markdown", "text", "pdf"]
+    },
+    "scope_complete": {
+      "type": "boolean"
+    },
+    "review_only": {
+      "type": "boolean"
+    },
+    "main": {
+      "type": "string",
+      "minLength": 1
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "documentclass": {
+      "type": ["string", "null"]
+    },
+    "bib_files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    },
+    "inline_bibliography": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/inline_bib_item"
+      }
+    },
+    "bibliography_section": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/bibliography_section"
+        }
+      ]
+    },
+    "bibliography_candidates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bibliography_candidate"
+      }
+    },
+    "pdf_links": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/pdf_link"
+      }
+    },
+    "pdf_links_by_page": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/pdf_link"
+        }
+      }
+    },
+    "n_instances": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_keys": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cites": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/citation_instance"
+      }
+    },
+    "by_key": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "sentences": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/sentence"
+      }
+    },
+    "source_digests": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["string", "null"]
+      }
+    },
+    "extraction_metadata": {
+      "type": "object"
+    },
+    "source_texts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["error"]
+      },
+      "then": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ok": {
+            "const": false
+          },
+          "complete": {
+            "const": false
+          },
+          "scope_complete": {
+            "const": false
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "complete",
+          "input_format",
+          "scope_complete",
+          "review_only",
+          "main",
+          "files",
+          "documentclass",
+          "bib_files",
+          "diagnostics",
+          "inline_bibliography",
+          "n_instances",
+          "n_keys",
+          "keys",
+          "cites",
+          "by_key",
+          "sentences",
+          "source_digests"
+        ],
+        "properties": {
+          "complete": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "input_format": {
+            "const": "pdf"
+          }
+        },
+        "required": ["input_format"]
+      },
+      "then": {
+        "required": [
+          "bibliography_section",
+          "bibliography_candidates",
+          "pdf_links",
+          "pdf_links_by_page",
+          "extraction_metadata",
+          "source_texts"
+        ],
+        "properties": {
+          "review_only": {
+            "const": true
+          },
+          "scope_complete": {
+            "const": false
+          },
+          "diagnostics": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "input_format": {
+            "enum": ["markdown", "text"]
+          }
+        },
+        "required": ["input_format"]
+      },
+      "then": {
+        "required": [
+          "bibliography_section",
+          "bibliography_candidates",
+          "pdf_links",
+          "pdf_links_by_page",
+          "extraction_metadata",
+          "source_texts"
+        ],
+        "properties": {
+          "pdf_links": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "inline_bibliography": {
+            "minItems": 1
+          }
+        },
+        "required": ["inline_bibliography"]
+      },
+      "then": {
+        "properties": {
+          "review_only": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "input_format": {
+            "enum": ["markdown", "text", "pdf"]
+          },
+          "scope_complete": {
+            "const": true
+          }
+        },
+        "required": ["input_format", "scope_complete"]
+      },
+      "then": {
+        "properties": {
+          "diagnostics": {
+            "maxItems": 0
+          },
+          "review_only": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "n_instances": {
+            "const": 0
+          }
+        },
+        "required": ["n_instances"]
+      },
+      "then": {
+        "properties": {
+          "cites": {
+            "maxItems": 0
+          },
+          "keys": {
+            "maxItems": 0
+          },
+          "n_keys": {
+            "const": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "n_instances": {
+            "minimum": 1
+          }
+        },
+        "required": ["n_instances"]
+      },
+      "then": {
+        "properties": {
+          "cites": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "inline_bib_item": {
+      "type": "object",
+      "required": ["key", "raw", "file", "line", "start", "end", "kind"],
+      "properties": {
+        "key": {
+          "type": ["string", "null"]
+        },
+        "raw": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "page": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        }
+      }
+    },
+    "pdf_link": {
+      "type": "object",
+      "required": ["page", "uri", "kind", "identifier", "value"],
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "uri": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "identifier": {
+          "type": ["string", "null"]
+        },
+        "value": {
+          "type": ["string", "null"]
+        },
+        "page_line": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "number"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "bibliography_section": {
+      "type": "object",
+      "required": [
+        "heading",
+        "heading_title",
+        "start_line",
+        "end_line",
+        "body_start_line",
+        "start_char",
+        "end_char",
+        "stopped_at_heading",
+        "stopped_at_line",
+        "line_anchored_text"
+      ],
+      "properties": {
+        "heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "heading_title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "body_start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start_char": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_char": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stopped_at_heading": {
+          "type": ["string", "null"]
+        },
+        "stopped_at_line": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "line_anchored_text": {
+          "type": "string"
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "page_links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pdf_link"
+          }
+        }
+      }
+    },
+    "bibliography_candidate": {
+      "type": "object",
+      "required": [
+        "index",
+        "anchor",
+        "anchor_preview",
+        "start_line",
+        "end_line",
+        "page",
+        "pages",
+        "label",
+        "raw",
+        "ids",
+        "identifiers",
+        "uris",
+        "matched_pdf_links"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "anchor": {
+          "type": "string",
+          "pattern": "^L[0-9]+$"
+        },
+        "anchor_preview": {
+          "type": "string"
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "page": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "label": {
+          "type": ["string", "null"]
+        },
+        "raw": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ids": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "identifiers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "uris": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "matched_pdf_links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pdf_link"
+          }
+        }
+      }
+    },
+    "citation_instance": {
+      "type": "object",
+      "required": [
+        "key",
+        "cmd",
+        "file",
+        "tex_path",
+        "line",
+        "claim",
+        "context",
+        "nocite",
+        "occurrence_id",
+        "sentence_id",
+        "location_id",
+        "marker_start",
+        "marker_end",
+        "source_start",
+        "source_end",
+        "source_byte_start",
+        "source_byte_end",
+        "source_command"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cmd": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string"
+        },
+        "tex_path": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "claim": {
+          "type": "string"
+        },
+        "context": {
+          "type": "string"
+        },
+        "nocite": {
+          "type": "boolean"
+        },
+        "occurrence_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sentence_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "marker_start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "marker_end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_byte_start": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "source_byte_end": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "source_command": {
+          "type": "string"
+        },
+        "page": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "page_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source_offset_unit": {
+          "type": "string"
+        }
+      }
+    },
+    "sentence": {
+      "type": "object",
+      "required": [
+        "sentence_id",
+        "location_id",
+        "file",
+        "tex_path",
+        "claim",
+        "context",
+        "citation_ids",
+        "offset_unit"
+      ],
+      "properties": {
+        "sentence_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string"
+        },
+        "tex_path": {
+          "type": "string"
+        },
+        "claim": {
+          "type": "string"
+        },
+        "context": {
+          "type": "string"
+        },
+        "citation_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "offset_unit": {
+          "type": "string"
+        },
+        "page": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

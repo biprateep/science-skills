@@ -639,36 +639,220 @@ def _compare_arxiv_version(entry: dict, pub: dict, version: str) -> dict:
     result["arxiv_version"] = historical["arxiv_version"]
     return result
 
+def _norm_volume(value: str | None) -> str:
+    """Normalize a journal volume token for deterministic comparison."""
+    cleaned = re.sub(
+        r"^(?:vol\.?|volume)\s*",
+        "",
+        _engine_text._strip_latex(str(value or "")),  # noqa: SLF001
+        flags=re.IGNORECASE,
+    )
+    token = re.sub(r"[^a-z0-9]+", "", cleaned.lower())
+    return token.lstrip("0") or token
+
+
+def _first_page(value: str | None) -> str:
+    """Extract normalized starting page or electronic article ID."""
+    cleaned = _engine_text.normalize_hyphens(
+        _engine_text._strip_latex(str(value or ""))  # noqa: SLF001
+    ).strip()
+    cleaned = re.sub(r"^(?:pp?\.?|pages?)\s*", "", cleaned, flags=re.IGNORECASE)
+    if not cleaned:
+        return ""
+    first = re.split(r"[\s,\-]+", cleaned, maxsplit=1)[0]
+    token = re.sub(r"[^a-z0-9]+", "", first.lower())
+    return token.lstrip("0") or token
+
+
+def _entry_bib_venue(fields: typing.Mapping[str, Any]) -> str:
+    """Return the bibliography entry's journal or proceedings venue."""
+    return str(
+        fields.get("journal")
+        or fields.get("journaltitle")
+        or fields.get("booktitle")
+        or ""
+    )
+
+
+def _record_venues(rec: typing.Mapping[str, Any]) -> list[str]:
+    """Collect deduplicated candidate venue strings from a registry record."""
+    raw: list[str] = []
+    venues = rec.get("venues")
+    if isinstance(venues, list):
+        raw.extend(str(v or "") for v in venues)
+    venue = rec.get("venue")
+    if venue:
+        raw.append(str(venue))
+    return _engine_registry_clients.dedup_venues(raw)
+
+
+def _venue_match(
+    bib_venue: str, rec: typing.Mapping[str, Any]
+) -> bool | None:
+    """Compare a bibliography venue against all venues on a registry record."""
+    return _engine_text.venue_matches_any(bib_venue, _record_venues(rec))
+
+
+def _is_published_venue_claim(venue: str) -> bool:
+    """Return True when a venue string claims a non-preprint venue."""
+    cleaned = str(venue or "").strip()
+    if not cleaned or not _engine_text.normalize_venue(cleaned):
+        return False
+    if _engine_registry_clients.is_preprint_venue(cleaned):
+        return False
+    if _engine_text.canonical_venue(cleaned) == "arxiv":
+        return False
+    return True
+
+
+def _record_has_published_venue(rec: typing.Mapping[str, Any]) -> bool:
+    """Return True when a registry record carries any non-preprint venue."""
+    return any(_is_published_venue_claim(v) for v in _record_venues(rec))
+
+
+def _title_word_mismatch(
+    bib_title: str, rec_title: str
+) -> dict[str, Any] | None:
+    """Compute symmetric content-word title mismatch when both titles exist."""
+    if not (bib_title or "").strip() or not (rec_title or "").strip():
+        return None
+    return _engine_text.title_word_mismatch(bib_title, rec_title)
+
+
+def _titleless_match(
+    entry: dict[str, Any], rec: typing.Mapping[str, Any]
+) -> dict[str, Any]:
+    """Confirm a titleless entry via deterministic author+year+(vol|page).
+
+    Never accepts loose fuzzy matches: requires ``author_match AND year_match
+    AND (volume_match OR page_match)`` with no contradictory volume or page.
+    """
+    fields = entry["fields"]
+    authors = _engine_text._split_bib_authors(fields.get("author", ""))  # noqa: SLF001
+    year = _engine_registry_clients._year(  # noqa: SLF001
+        fields.get("year") or fields.get("date")
+    )
+    bib_vol = _norm_volume(fields.get("volume"))
+    bib_page = _first_page(fields.get("pages") or fields.get("eid"))
+    bib_venue = _entry_bib_venue(fields)
+
+    rec_authors = list(rec.get("authors") or [])
+    rec_year = rec.get("year")
+    rec_vol = _norm_volume(str(rec.get("volume") or ""))
+    rec_page = _first_page(str(rec.get("pages") or ""))
+
+    reg_truncated = rec.get("n_authors", len(rec_authors)) > len(rec_authors)
+    alm = _engine_text.author_lists_match(
+        authors, rec_authors, reg_truncated=reg_truncated
+    )
+    author_ok = alm["first"] is True and not (
+        alm["compared_count"] >= 2 and alm["mismatch_fraction"] > 0.5
+    )
+    year_ok = (
+        year is not None
+        and rec_year is not None
+        and int(year) == int(rec_year)
+    )
+    volume_ok = bool(bib_vol and rec_vol and bib_vol == rec_vol)
+    volume_conflict = bool(bib_vol and rec_vol and bib_vol != rec_vol)
+    page_ok = bool(bib_page and rec_page and bib_page == rec_page)
+    page_conflict = bool(bib_page and rec_page and bib_page != rec_page)
+    venue_ok = _venue_match(bib_venue, rec)
+    confirmed = (
+        author_ok
+        and year_ok
+        and (volume_ok or page_ok)
+        and not volume_conflict
+        and not page_conflict
+    )
+    return {
+        "confirmed": confirmed,
+        "author": author_ok,
+        "year": year_ok,
+        "volume": volume_ok,
+        "page": page_ok,
+        "venue": venue_ok,
+        "volume_conflict": volume_conflict,
+        "page_conflict": page_conflict,
+    }
+
+
 def _compare(entry: dict, pub: dict, via: str) -> dict:
     """Entry fields vs the registry record: the actual existence test."""
     f = entry["fields"]
-    title, authors, year = f.get("title", ""), _engine_text._split_bib_authors(f.get("author", "")), _engine_registry_clients._year(f.get("year"))
-    sim = _engine_text._title_sim(title, pub["title"]) if title else None
-    am = _engine_text._author_match(authors, pub["authors"])
+    title = f.get("title", "")
+    authors = _engine_text._split_bib_authors(f.get("author", ""))  # noqa: SLF001
+    year = _engine_registry_clients._year(f.get("year"))  # noqa: SLF001
+    rec_title = str(pub.get("title") or "")
+    sim = _engine_text._title_sim(title, rec_title) if title else None  # noqa: SLF001
+    twm = _title_word_mismatch(title, rec_title)
+    reg_authors = pub.get("authors") or []
+    reg_truncated = pub.get("n_authors", len(reg_authors)) > len(reg_authors)
+    alm = _engine_text.author_lists_match(
+        authors, reg_authors, reg_truncated=reg_truncated
+    )
+    bib_venue = _entry_bib_venue(f)
+    venue_match = _venue_match(bib_venue, pub)
     yd = abs(year - pub["year"]) if year and pub.get("year") else None
     notes = []
     if sim is None:
-        status = "PROBABLE"
-        notes.append("entry has no title — the identifier resolves but nothing can be compared")
+        tm = _titleless_match(entry, pub)
+        if tm["confirmed"]:
+            status = "VERIFIED"
+            notes.append(
+                "titleless entry confirmed deterministically via author, year, "
+                "and volume/pages"
+            )
+        else:
+            status = "PROBABLE"
+            notes.append(
+                "entry has no title — the identifier resolves but nothing can "
+                "be compared"
+            )
     elif sim >= 0.9:
         status = "VERIFIED"
-        if am["first"] is False:
+        if alm["first"] is False:
             status = "PROBABLE"
-            notes.append(f"first author differs: bib '{authors[0]}' vs registry '{pub['authors'][0]}'")
+            notes.append(
+                f"first author differs: bib '{authors[0]}' vs registry "
+                f"'{pub['authors'][0]}'"
+            )
         if yd is not None and yd > 2:
             status = "PROBABLE"
-            notes.append(f"year differs by {yd} (bib {year}, registry {pub['year']})")
+            notes.append(
+                f"year differs by {yd} (bib {year}, registry {pub['year']})"
+            )
     elif sim >= 0.75:
-        status = "PROBABLE" if am["first"] else "MISMATCH"
-        notes.append(f"title similarity only {sim}: registry has '{pub['title'][:90]}'")
+        status = "PROBABLE" if alm["first"] else "MISMATCH"
+        notes.append(
+            f"title similarity only {sim}: registry has '{rec_title[:90]}'"
+        )
     else:
         status = "MISMATCH"
-        notes.append(f"identifier resolves to a different paper: '{pub['title'][:90]}' (similarity {sim})")
-    return {"key": entry["key"], "status": status, "via": via, "id": pub["id"], "ids": pub["ids"],
-            "title_similarity": sim, "first_author_match": am["first"], "year_bib": year,
-            "year_registry": pub.get("year"), "registry_title": pub["title"], "notes": notes,
-            "provenance": entry["provenance"],
-            "publication_status": _engine_publication_status.available(pub.get("publication_status"), pub.get("ids", {}).get("doi"))}
+        notes.append(
+            f"identifier resolves to a different paper: '{rec_title[:90]}' "
+            f"(similarity {sim})"
+        )
+    return {
+        "key": entry["key"],
+        "status": status,
+        "via": via,
+        "id": pub["id"],
+        "ids": pub["ids"],
+        "title_similarity": sim,
+        "title_word_mismatch": twm,
+        "first_author_match": alm["first"],
+        "author_list_match": alm["match"],
+        "venue_match": venue_match,
+        "year_bib": year,
+        "year_registry": pub.get("year"),
+        "registry_title": rec_title,
+        "notes": notes,
+        "provenance": entry["provenance"],
+        "publication_status": _engine_publication_status.available(
+            pub.get("publication_status"), pub.get("ids", {}).get("doi")
+        ),
+    }
 
 def _names_repo(title: str, full: str) -> bool:
     """Does the title name the repository as a whole word run ('corner.py:
@@ -770,30 +954,272 @@ def _repo_paper_match(title: str, repo: dict) -> dict | None:
                         f"no DOI or arXiv id — find it with search_citation(title='{pc['title'][:80]}')"}
     return None
 
-def _search_entry(entry: dict) -> dict:
+def _search_titleless_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    """Verify a titleless AAS/MNRAS/A&A/APS-style entry via Crossref biblio.
+
+    Accepts a candidate as ``FOUND`` ONLY when deterministic ``(author_match
+    AND year_match AND (volume_match OR page_match))`` uniquely confirms
+    identity without volume/page contradiction. Never accepts loose fuzzy
+    matches.
+    """
     f = entry["fields"]
-    title, authors, year = f.get("title", ""), _engine_text._split_bib_authors(f.get("author", "")), _engine_registry_clients._year(f.get("year"))
-    base = {"key": entry["key"], "via": "search", "provenance": entry["provenance"], "year_bib": year}
+    authors = _engine_text._split_bib_authors(f.get("author", ""))  # noqa: SLF001
+    year = _engine_registry_clients._year(f.get("year") or f.get("date"))  # noqa: SLF001
+    journal = (
+        f.get("journal") or f.get("journaltitle") or f.get("booktitle") or ""
+    )
+    volume = (f.get("volume") or "").strip()
+    pages = (f.get("pages") or f.get("eid") or "").strip()
+    base: dict[str, Any] = {
+        "key": entry["key"],
+        "via": "bibliographic-search",
+        "provenance": entry["provenance"],
+        "year_bib": year,
+    }
+    if not (authors and year is not None and (volume or pages)):
+        return dict(
+            base,
+            via="search",
+            status="UNRESOLVED",
+            notes=[
+                "no identifier and no title — insufficient bibliographic "
+                "metadata (need author, year, and volume or pages)"
+            ],
+        )
+    try:
+        candidates = _engine_registry_clients.crossref_bibliographic_search(
+            authors=authors,
+            year=year,
+            journal=journal,
+            volume=volume,
+            pages=pages,
+            rows=5,
+        )
+    except _engine_budgets.BudgetExhaustedError:
+        raise
+    except RuntimeError as exc:
+        return dict(
+            base,
+            status="UNRESOLVED",
+            notes=[
+                f"titleless bibliographic lookup failed ({exc}) — retry before "
+                "calling this a fabrication"
+            ],
+        )
+    confirmed_hits: list[
+        tuple[tuple[int, int, int, int], _engine_models.Work, dict[str, Any]]
+    ] = []
+    for rec in candidates:
+        rec_map = typing.cast(typing.Mapping[str, Any], rec)
+        match = _titleless_match(entry, rec_map)
+        if not match["confirmed"]:
+            continue
+        rank = (
+            1 if match["venue"] else 0,
+            1 if (match["volume"] and match["page"]) else 0,
+            1 if match["volume"] else 0,
+            1 if match["page"] else 0,
+        )
+        confirmed_hits.append((rank, rec, match))
+
+    if not confirmed_hits:
+        return dict(
+            base,
+            status="UNRESOLVED",
+            notes=[
+                "no Crossref bibliographic match satisfied deterministic "
+                "author + year + (volume or page) verification"
+            ],
+        )
+
+    confirmed_hits.sort(key=lambda item: item[0], reverse=True)
+    top_rank, best_rec, best_match = confirmed_hits[0]
+    tied_ids = {
+        _engine_identifiers._canonical(rec)  # noqa: SLF001
+        for rank, rec, _ in confirmed_hits
+        if rank == top_rank
+    }
+    if len(tied_ids) > 1:
+        return dict(
+            base,
+            status="UNRESOLVED",
+            notes=[
+                "multiple Crossref records matched titleless metadata equally "
+                "— confirm the DOI manually"
+            ],
+        )
+
+    full_cr: _engine_models.Work | None = None
+    if best_rec.get("doi"):
+        try:
+            full_cr = _engine_registry_clients._crossref_work(  # noqa: SLF001
+                str(best_rec["doi"])
+            )
+        except _engine_budgets.BudgetExhaustedError:
+            raise
+        except RuntimeError:
+            full_cr = None
+    if full_cr is not None:
+        best_rec = _engine_resolution._merge_records(full_cr, best_rec)  # noqa: SLF001
+        _engine_persistence._record_cache_put(best_rec)  # noqa: SLF001
+    canon = _engine_identifiers._canonical(best_rec)  # noqa: SLF001
+    rec_map = typing.cast(typing.Mapping[str, Any], best_rec)
+    ids = {
+        k: rec_map[k]
+        for k in _engine_resolution._ID_KEYS  # noqa: SLF001
+        if rec_map.get(k)
+    }
+    return dict(
+        base,
+        status="FOUND",
+        id=canon,
+        ids=ids,
+        title_similarity=None,
+        first_author_match=True,
+        venue_match=best_match["venue"],
+        year_registry=best_rec.get("year"),
+        registry_title=best_rec.get("title", ""),
+        titleless_match={
+            "author": best_match["author"],
+            "year": best_match["year"],
+            "volume": best_match["volume"],
+            "page": best_match["page"],
+            "venue": best_match["venue"],
+        },
+        publication_status=_engine_publication_status.available(
+            best_rec.get("publication_status"), best_rec.get("doi")
+        ),
+        notes=[
+            "titleless entry matched deterministically via Crossref "
+            "bibliographic search (author + year + volume/pages) — replace "
+            f"with the official entry: bib_add(items=[{{'identifier': "
+            f"'{canon}', 'key': '{entry['key']}'}}], replace=true)"
+        ],
+    )
+
+
+def _search_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    """Search registries for an ID-less entry and compare its metadata."""
+    f = entry["fields"]
+    title = f.get("title", "")
+    authors = _engine_text._split_bib_authors(f.get("author", ""))  # noqa: SLF001
+    year = _engine_registry_clients._year(f.get("year"))  # noqa: SLF001
+    bib_venue = _entry_bib_venue(f)
+    base: dict[str, Any] = {
+        "key": entry["key"],
+        "via": "search",
+        "provenance": entry["provenance"],
+        "year_bib": year,
+    }
     if not title:
-        return dict(base, status="UNRESOLVED", notes=["no identifier and no title — nothing to look up"])
-    s = _engine_discovery.search_citation(title=title, author=_engine_text._surname(authors[0]) if authors else None, year=year, max_results=3)
+        return _search_titleless_entry(entry)
+    s = _engine_discovery.search_citation(
+        title=title,
+        author=_engine_text._surname(authors[0]) if authors else None,  # noqa: SLF001
+        year=year,
+        max_results=3,
+    )
     cands = s.get("candidates") or []
-    if cands and cands[0]["confidence"] == "high":
+    if cands and cands[0]["confidence"] in ("high", "medium"):
         c = cands[0]
-        return dict(base, status="FOUND", id=c["id"], ids=c["ids"], title_similarity=c.get("title_similarity"),
-                    first_author_match=c.get("first_author_match"), year_registry=c.get("year"),
-                    registry_title=c["title"], publication_status=_engine_publication_status.available(c.get("publication_status")),
-                    notes=["entry carries no identifier; matched by search — replace it with the official "
-                           f"entry: bib_add(items=[{{'identifier': '{c['id']}', 'key': '{entry['key']}'}}], replace=true)"])
-    if cands and cands[0]["confidence"] == "medium":
-        c = cands[0]
-        return dict(base, status="PROBABLE", id=c["id"], ids=c["ids"], title_similarity=c.get("title_similarity"),
-                    first_author_match=c.get("first_author_match"), year_registry=c.get("year"),
-                    registry_title=c["title"], publication_status=_engine_publication_status.available(c.get("publication_status")),
-                    notes=[f"closest registry match: '{c['title'][:90]}' ({c['id']}, similarity "
-                           f"{c.get('title_similarity')}) — confirm by eye, then bib_add(replace=true)"])
-    closest = f"; closest: '{cands[0]['title'][:70]}' ({cands[0].get('title_similarity')})" if cands else ""
-    return dict(base, status="UNRESOLVED", notes=[f"no registry match for title '{title[:90]}'{closest}"])
+        reg_authors = c.get("authors") or []
+        reg_truncated = c.get("n_authors", len(reg_authors)) > len(reg_authors)
+        alm = _engine_text.author_lists_match(
+            authors, reg_authors, reg_truncated=reg_truncated
+        )
+        first_author_match = (
+            alm["first"]
+            if alm["first"] is not None
+            else c.get("first_author_match")
+        )
+        venue_match = _venue_match(bib_venue, c)
+        rec_title = str(c.get("title") or "")
+        twm = _title_word_mismatch(title, rec_title)
+        pub_status = _engine_publication_status.available(
+            c.get("publication_status"), (c.get("ids") or {}).get("doi")
+        )
+        is_high = c["confidence"] == "high"
+        notes = (
+            [
+                "entry carries no identifier; matched by search — replace it "
+                "with the official entry: "
+                f"bib_add(items=[{{'identifier': '{c['id']}', "
+                f"'key': '{entry['key']}'}}], replace=true)"
+            ]
+            if is_high
+            else [
+                f"closest registry match: '{rec_title[:90]}' ({c['id']}, "
+                f"similarity {c.get('title_similarity')}) — confirm by eye, "
+                "then bib_add(replace=true)"
+            ]
+        )
+        return dict(
+            base,
+            status="FOUND" if is_high else "PROBABLE",
+            id=c["id"],
+            ids=c["ids"],
+            title_similarity=c.get("title_similarity"),
+            title_word_mismatch=twm,
+            first_author_match=first_author_match,
+            author_list_match=alm["match"],
+            venue_match=venue_match,
+            year_registry=c.get("year"),
+            registry_title=rec_title,
+            publication_status=pub_status,
+            notes=notes,
+        )
+    closest = (
+        f"; closest: '{cands[0]['title'][:70]}' "
+        f"({cands[0].get('title_similarity')})"
+        if cands
+        else ""
+    )
+    registries_checked = s.get("registries_checked")
+    registry_errors = s.get("registry_errors")
+    raw_errors = s.get("errors")
+    core_ok = (
+        isinstance(registries_checked, dict)
+        and registries_checked.get("crossref") == "ok"
+        and registries_checked.get("openalex") == "ok"
+    )
+    any_registry_error = bool(
+        s.get("error")
+        or (isinstance(registry_errors, dict) and registry_errors)
+        or (
+            isinstance(registries_checked, dict)
+            and any(val == "error" for val in registries_checked.values())
+        )
+        or (
+            isinstance(raw_errors, dict)
+            and any(
+                k != "openalex_autocomplete"
+                or "BudgetExhaustedError" in str(v)
+                for k, v in raw_errors.items()
+            )
+        )
+    )
+    if (
+        isinstance(registries_checked, dict)
+        and core_ok
+        and not any_registry_error
+    ):
+        return dict(
+            base,
+            status="NOT_FOUND",
+            search_outcome="no-match",
+            registries_checked=dict(registries_checked),
+            notes=[f"no registry match for title '{title[:90]}'{closest}"],
+        )
+    out = dict(
+        base,
+        status="UNRESOLVED",
+        notes=[f"no registry match for title '{title[:90]}'{closest}"],
+    )
+    if isinstance(registries_checked, dict) and registries_checked:
+        out["registries_checked"] = dict(registries_checked)
+    if isinstance(registry_errors, dict) and registry_errors:
+        out["registry_errors"] = dict(registry_errors)
+    return out
 
 _LINT_MAX_BYTES = 4 * 1024 * 1024
 
@@ -1169,6 +1595,41 @@ def _lint_compare_entries(
                             ),
                         )
                     )
+                deferred_fields = _lint_deferred_fields(entry)
+                venue_field = next(
+                    (
+                        name
+                        for name in ("journal", "journaltitle", "booktitle")
+                        if fields.get(name) and name not in deferred_fields
+                    ),
+                    None,
+                )
+                bib_venue = fields.get(venue_field, "") if venue_field else ""
+                reg_venue = confirmed.get("venue") or ""
+                if (
+                    venue_field
+                    and bib_venue
+                    and reg_venue
+                    and not re.search(r"arxiv|preprint", bib_venue, re.I)
+                    and not re.search(r"arxiv|preprint", reg_venue, re.I)
+                    and _engine_text.canonical_venue(bib_venue) != "arxiv"
+                    and _engine_text.canonical_venue(reg_venue) != "arxiv"
+                    and _venue_match(bib_venue, confirmed) is False
+                ):
+                    issues.append(
+                        dict(
+                            key=entry["key"],
+                            field=venue_field,
+                            code="registry-venue-difference",
+                            message="The same-work registry record reports a "
+                            "different publication venue.",
+                            action="Review whether the venue abbreviation or "
+                            "proceedings name matches the official export.",
+                            evidence=dict(
+                                id=confirmed["id"], venue=reg_venue
+                            ),
+                        )
+                    )
                 ids = _lint_entry_ids(entry)
                 if (
                     ids.get("arxiv")
@@ -1383,6 +1844,169 @@ def lint_bib(
     )
     return report
 
+def _match_prefetched_title_entries(
+    entries: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Use batched OpenAlex Boolean-OR title prefetch for ID-less entries.
+
+    Candidates are always re-scored locally via ``discovery._score_candidate``
+    and ``discovery._confidence``; only ``high`` confidence matches are
+    accepted directly, with remaining entries falling back to full multi-
+    registry search. Crossref ``publication_status`` is batch-fetched for any
+    matched DOIs so retractions and corrections are preserved.
+    """
+    if len(entries) < 2:
+        return [], list(entries)
+    titles = [str(e["fields"].get("title") or "") for e in entries]
+    try:
+        by_norm_title = _engine_registry_clients.openalex_prefetch_titles(
+            titles
+        )
+    except _engine_budgets.BudgetExhaustedError:
+        raise
+    except RuntimeError:
+        return [], list(entries)
+    if not by_norm_title:
+        return [], list(entries)
+
+    all_works: list[_engine_models.Work] = []
+    for works in by_norm_title.values():
+        all_works.extend(works)
+    matched_rows: list[
+        tuple[dict[str, Any], _engine_models.Work, dict[str, Any]]
+    ] = []
+    remaining: list[dict[str, Any]] = []
+    for entry in entries:
+        f = entry["fields"]
+        title = f.get("title", "")
+        authors = _engine_text._split_bib_authors(f.get("author", ""))  # noqa: SLF001
+        year = _engine_registry_clients._year(f.get("year"))  # noqa: SLF001
+        norm_key = _engine_text._norm_title(title)  # noqa: SLF001
+        pool = list(by_norm_title.get(norm_key) or [])
+        if not pool:
+            pool = [
+                w
+                for w in all_works
+                if _engine_text._title_sim(title, w.get("title", "")) >= 0.9  # noqa: SLF001
+            ]
+        best_cand: _engine_models.Work | None = None
+        best_details: dict[str, Any] | None = None
+        first_author = authors[0] if authors else None
+        for cand in pool:
+            details = _engine_discovery._score_candidate(  # noqa: SLF001
+                typing.cast(dict[str, Any], cand),
+                title,
+                first_author,
+                None,
+                year,
+                [],
+            )
+            conf = _engine_discovery._confidence(  # noqa: SLF001
+                details, title, first_author, year
+            )
+            if conf != "high":
+                continue
+            cand_authors = cand.get("authors") or []
+            cand_n_authors = typing.cast(
+                typing.Mapping[str, Any], cand
+            ).get("n_authors")
+            cand_truncated = isinstance(cand_n_authors, int) and (
+                cand_n_authors > len(cand_authors)
+            )
+            alm = _engine_text.author_lists_match(
+                authors, cand_authors, reg_truncated=cand_truncated
+            )
+            if alm["first"] is False:
+                continue
+            if best_details is None or details["score"] > best_details["score"]:
+                best_cand = cand
+                best_details = details
+        if best_cand is not None and best_details is not None:
+            matched_rows.append((entry, best_cand, best_details))
+        else:
+            remaining.append(entry)
+
+    found_dois = [
+        str(cand["doi"]).lower()
+        for _, cand, _ in matched_rows
+        if cand.get("doi")
+    ]
+    cr_status_map: dict[str, _engine_models.Work] = {}
+    if found_dois:
+        cr_status_map, _ = _engine_registry_clients.crossref_prefetch_dois(
+            found_dois
+        )
+
+    out: list[dict[str, Any]] = []
+    for entry, cand, details in matched_rows:
+        rec = cand
+        doi = str(cand.get("doi") or "").lower()
+        if doi and doi in cr_status_map:
+            rec = _engine_resolution._merge_records(cr_status_map[doi], cand)  # noqa: SLF001
+        rec_map = typing.cast(typing.Mapping[str, Any], rec)
+        fields = entry["fields"]
+        bib_venue = _entry_bib_venue(fields)
+        venue_match = _venue_match(bib_venue, rec_map)
+        if (
+            _is_published_venue_claim(bib_venue)
+            and venue_match is not True
+            and not _record_has_published_venue(rec_map)
+        ):
+            remaining.append(entry)
+            continue
+        _engine_persistence._record_cache_put(rec)  # noqa: SLF001
+        canon = _engine_identifiers._canonical(rec)  # noqa: SLF001
+        ids = {
+            k: rec_map[k]
+            for k in _engine_resolution._ID_KEYS  # noqa: SLF001
+            if rec_map.get(k)
+        }
+        title = str(fields.get("title") or "")
+        rec_title = str(rec.get("title") or "")
+        authors = _engine_text._split_bib_authors(fields.get("author", ""))  # noqa: SLF001
+        reg_authors = list(rec.get("authors") or [])
+        reg_n_authors = rec_map.get("n_authors")
+        reg_truncated = isinstance(reg_n_authors, int) and (
+            reg_n_authors > len(reg_authors)
+        )
+        alm = _engine_text.author_lists_match(
+            authors, reg_authors, reg_truncated=reg_truncated
+        )
+        first_author_match = (
+            alm["first"]
+            if alm["first"] is not None
+            else details.get("first_author_match")
+        )
+        year_bib = _engine_registry_clients._year(fields.get("year"))  # noqa: SLF001
+        out.append(
+            {
+                "key": entry["key"],
+                "via": "search",
+                "provenance": entry["provenance"],
+                "year_bib": year_bib,
+                "status": "FOUND",
+                "id": canon,
+                "ids": ids,
+                "title_similarity": details.get("title_similarity"),
+                "title_word_mismatch": _title_word_mismatch(title, rec_title),
+                "first_author_match": first_author_match,
+                "author_list_match": alm["match"],
+                "venue_match": venue_match,
+                "year_registry": rec.get("year"),
+                "registry_title": rec_title,
+                "publication_status": _engine_publication_status.available(
+                    rec.get("publication_status"), rec.get("doi")
+                ),
+                "notes": [
+                    "entry carries no identifier; matched by search — replace "
+                    f"it with the official entry: bib_add(items=[{{'identifier'"
+                    f": '{canon}', 'key': '{entry['key']}'}}], replace=true)"
+                ],
+            }
+        )
+    return out, remaining
+
+
 def verify_bib(bib_path: str, keys: list[str] | None = None, tex_path: str | None = None,
                search_unresolved: bool = True) -> dict:
     """Existence check of every entry (or `keys`): resolve the entry's own
@@ -1392,8 +2016,9 @@ def verify_bib(bib_path: str, keys: list[str] | None = None, tex_path: str | Non
     must exist as a tag, branch or commit). Entries without any identifier
     are searched by title, author and year. Statuses: VERIFIED, FOUND (by search — replace with the
     official entry), PROBABLE (look), MISMATCH (real id, different paper),
-    NOT_FOUND, UNRESOLVED (no identifier, or the lookup failed). ok=true only
-    when every entry is VERIFIED or FOUND.
+    NOT_FOUND (identifier absent, or clean multi-registry search found no
+    match), UNRESOLVED (titleless/skipped search, or the lookup failed).
+    ok=true only when every entry is VERIFIED or FOUND.
     """
     bib_path = os.path.abspath(bib_path)
     if not os.path.exists(bib_path):
@@ -1461,8 +2086,26 @@ def verify_bib(bib_path: str, keys: list[str] | None = None, tex_path: str | Non
         else:
             to_search.append(e)
     if to_search and search_unresolved:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
-            out += list(_engine_budgets._context_map(ex, _search_entry, to_search))
+        titled_to_search = [
+            e for e in to_search if (e["fields"].get("title") or "").strip()
+        ]
+        titleless_to_search = [
+            e
+            for e in to_search
+            if not (e["fields"].get("title") or "").strip()
+        ]
+        prefetched_out, remaining_titled = _match_prefetched_title_entries(
+            titled_to_search
+        )
+        out += prefetched_out
+        pending_search = remaining_titled + titleless_to_search
+        if pending_search:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+                out += list(
+                    _engine_budgets._context_map(  # noqa: SLF001
+                        ex, _search_entry, pending_search
+                    )
+                )
     else:
         out += [{"key": e["key"], "status": "UNRESOLVED", "via": None, "provenance": e["provenance"],
                  "notes": ["no identifier; search skipped"]} for e in to_search]

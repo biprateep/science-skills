@@ -32,7 +32,13 @@ require explicit opt-in. Replay calibration is never reported as agent performan
 Generated evaluation runs and local runner settings are ignored by Git.
 
 Cite-check also has a [native MCP regression matrix](skills/cite-check/references/regression-ci.md)
-covering both SDK generations, with separate opt-in live-provider smoke checks.
+covering both SDK generations, with separate opt-in live-provider smoke checks,
+plus a repeatable [public benchmarking suite](skills/cite-check/benchmarks/README.md)
+(Track A reference existence on HALLMARK v1.2 / CiteAudit / PaperAudit-Bench;
+Track B retrieval, coordinate-tag grounding and claim-support entailment on
+SciFact / SciFact-Open / HealthVer) that runs automatically on every
+`vMAJOR.MINOR.PATCH` release tag and attaches versioned `run.json` and
+`report.md` receipts to the GitHub release.
 
 ## Installation
 
@@ -277,10 +283,13 @@ Citation integrity for anything the agent writes with references, grown out
 of co-scientist's former `resolve_citation` tool and hardened against the ways an LLM
 bibliography actually fails:
 - **Existence, properly tested**: every entry's own DOI / arXiv id / bibcode is
-  resolved and its title, first author and year compared with the registry
-  record — a real DOI on an invented title is a `MISMATCH`, not a pass.
-  Entries with no identifier (a third of a real astronomy `.bib`) are searched
-  by title, author and year across registries.
+  resolved (with OpenAlex/Crossref bulk prefetch on large bibliographies) and
+  its title, authors (umlaut/transliteration, East-Asian name swaps, full-list
+  and middle `et al.`, consortia), venue aliases, and year compared with the
+  registry record — a real DOI on an invented title is a `MISMATCH`, not a pass.
+  Entries with no identifier (including titleless AAS/MNRAS/physics entries)
+  are searched across registries, and Crossref `publication_status` flags
+  retracted or corrected papers.
 - **Official BibTeX only**: entries are fetched from NASA ADS, Crossref,
   DataCite, INSPIRE or arXiv exports, stamped with a provenance comment, and
   inserted by the tool; nothing is hand-written.
@@ -292,17 +301,31 @@ bibliography actually fails:
   no DOI export gets an `@software` entry laid out from its own metadata,
   with the version or commit pinned. Support is judged against the README.
 - **Search that does not trust the registries**: candidates from ADS, arXiv,
-  Crossref, OpenAlex and INSPIRE are merged and re-ranked locally (Crossref and
-  OpenAlex both rank a fraudulent republication of *Attention Is All You Need*
-  first).
-- **Claim support**: each citation instance is extracted with its sentence,
-  the cited paper's text is fetched (arXiv HTML/PDF, open-access PDF, else
-  abstract, or your own PDF), an independent judge returns a verdict, and the
-  ledger accepts `SUPPORTS` only with quotes the tool finds verbatim in the
-  paper.
-- **An audit gate** (`audit`) that fails on undefined keys, unresolved or
-  mismatched entries, and unsupported or unjudged claims, and writes a
-  Markdown report.
+  Crossref, OpenAlex (including `/autocomplete/works` fallback) and INSPIRE are
+  merged and re-ranked locally (Crossref and OpenAlex both rank a fraudulent
+  republication of *Attention Is All You Need* first).
+- **Standalone PDF & open-access full-text recall**: extracts embedded PDF
+  `/URI` links and bibliography section boundaries (`bibliography_section`,
+  `bibliography_candidates`), expands OA full-text retrieval (arXiv HTML/PDF/
+  pinned GCS, PMC OA S3 + NCBI `idconv` JATS XML, OpenAlex Content API +
+  Unpaywall, `<meta name="citation_pdf_url">`, plus `pdf_dir` bulk local PDF
+  ingestion), and cleans PDF running headers/cover pages deterministically.
+- **Claim support with coordinate-tag grounding**: each citation instance is
+  extracted with its sentence, the cited paper's text is fetched and indexed
+  with deterministic `(section, paragraph, sentence)` tags (with optional
+  full-paper tagged reading and `wrap_untrusted` XML prompt-injection defense),
+  an independent judge returns one of 5 verdicts, and the ledger accepts
+  `SUPPORTS`/`PARTIAL`/`CONTRADICTS` only with verbatim quotes or resolved
+  `evidence_tags` verified directly against the cached snapshot.
+- **An audit gate, inert HTML report & Draft 2020-12 schemas**: `audit` fails
+  on undefined keys, retracted/mismatched entries, and unsupported or unjudged
+  claims; `correction_report` emits Markdown, JSON validated against
+  `references/schemas/*.schema.json`, and a self-contained zero-JS CSP-locked
+  tabbed HTML report.
+- **Release-triggered public benchmarks** ([`skills/cite-check/benchmarks/`](skills/cite-check/benchmarks/README.md)):
+  tracks precision, recall, F1, false-positive rate, retrieval containment, and
+  grounding compliance across HALLMARK v1.2, CiteAudit, SciFact, and HealthVer,
+  running automatically on every release tag (`compare` diffs any two runs).
 - **MCP Toolbox** (`skills/cite-check/mcp/`), installed and registered by
   `scripts/install.sh`; `co-writer` and `co-scientist` are meant to call it
   rather than verify citations themselves (`references/integration.md`).

@@ -73,8 +73,37 @@ citation judgments. The ordinary offline tests remain the reproducible
 regression evidence.
 
 Workflow logs and summaries are GitHub Actions run artifacts; they are not
-committed source files. Runtime caches, `.cite-check`, `.eval-runs` and local
-reviews remain ignored.
+committed source files. Runtime caches, `.cite-check`, `.eval-runs`,
+`.benchmark-cache`, `.benchmark-runs` and local reviews remain ignored.
+
+## Release benchmarks
+
+In addition to the offline regression matrix (which also runs the zero-network
+benchmark harness self-tests in `skills/cite-check/benchmarks/tests/` on every
+PR and push to `main`), cutting a `vMAJOR.MINOR.PATCH` release triggers the
+`cite-check-benchmarks` job in `.github/workflows/release.yml` (also runnable
+on demand via `workflow_dispatch`):
+
+1. Runs the offline benchmark self-tests (`skills/cite-check/benchmarks/tests/`).
+2. Fetches public `hallmark_v1.2` and `scifact` datasets into isolated runner
+   temp storage.
+3. Runs **Track B Stage B1** (`scifact`, full dev split, zero LLM, offline
+   seeded abstracts) to measure retrieval recall, containment, MRR, and
+   coordinate-tag round-trip fidelity.
+4. Runs **Track A** (`hallmark_v1.2`, `dev` slice by default, zero LLM, live
+   registries) to measure reference existence Precision/Recall/F1, FPR, and
+   `UNRESOLVED` rate without blocking GitHub release creation on external
+   registry outages.
+5. Publishes the Markdown tables to the workflow summary, uploads a 90-day
+   Actions artifact, and attaches versioned `cite-check-scifact-<tag>-{run.json,report.md}`
+   and `cite-check-hallmark-<tag>-{run.json,report.md}` receipts directly to
+   the GitHub release.
+
+To compare two releases locally, download their attached `run.json` assets and
+run `python skills/cite-check/benchmarks/cli.py compare <prev-run.json> <new-run.json>`.
+See [skills/cite-check/benchmarks/README.md](../benchmarks/README.md) for the
+full dataset list, dual operating points, pluggable Track B judge adapters, and
+regression gates.
 
 The trigger and timeout behavior follow
 [GitHub's workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).

@@ -1,0 +1,487 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cite-check.local/schemas/corrections.schema.json",
+  "title": "cite-check correction report",
+  "description": "Output contract for cite-check correction_report() and .cite-check/corrections.json, enforcing policy, artifact publication, non-application, and unapproved-proposal invariants.",
+  "type": "object",
+  "required": [
+    "ok",
+    "submission_ready",
+    "report_written",
+    "artifacts"
+  ],
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "input_complete": {
+      "type": "boolean"
+    },
+    "policy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "submission_ready": {
+      "type": "boolean"
+    },
+    "report_written": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": "string",
+      "minLength": 1
+    },
+    "annotation_status": {
+      "type": "string",
+      "minLength": 1
+    },
+    "artifacts": {
+      "type": "object",
+      "properties": {
+        "json": {
+          "type": "string",
+          "minLength": 1
+        },
+        "markdown": {
+          "type": "string",
+          "minLength": 1
+        },
+        "annotated": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["existence", "provenance", "support"]
+    },
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type"]
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type"]
+      }
+    },
+    "corrections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/correction_item"
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": ["files", "ledger", "sources"]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "report_written": {
+            "const": true
+          }
+        },
+        "required": ["report_written"]
+      },
+      "then": {
+        "required": [
+          "policy",
+          "corrections",
+          "failures",
+          "warnings",
+          "coverage",
+          "snapshot"
+        ],
+        "properties": {
+          "artifacts": {
+            "required": ["json", "markdown"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "report_written": {
+            "const": false
+          }
+        },
+        "required": ["report_written"]
+      },
+      "then": {
+        "required": ["error"],
+        "properties": {
+          "ok": {
+            "const": false
+          },
+          "submission_ready": {
+            "const": false
+          },
+          "artifacts": {
+            "maxProperties": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["policy"],
+        "not": {
+          "required": ["error"]
+        }
+      },
+      "then": {
+        "properties": {
+          "policy": {
+            "enum": ["exploratory", "submission-ready"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "submission_ready": {
+            "const": true
+          }
+        },
+        "required": ["submission_ready"]
+      },
+      "then": {
+        "required": [
+          "policy",
+          "complete",
+          "input_complete",
+          "failures",
+          "corrections"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "complete": {
+            "const": true
+          },
+          "input_complete": {
+            "const": true
+          },
+          "policy": {
+            "const": "submission-ready"
+          },
+          "report_written": {
+            "const": true
+          },
+          "failures": {
+            "maxItems": 0
+          }
+        },
+        "not": {
+          "required": ["error"]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "policy": {
+            "const": "exploratory"
+          }
+        },
+        "required": ["policy"]
+      },
+      "then": {
+        "properties": {
+          "submission_ready": {
+            "const": false
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "coordinate_tag": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "next_action": {
+      "type": "object",
+      "required": ["action", "instruction"],
+      "properties": {
+        "action": {
+          "type": "string",
+          "minLength": 1
+        },
+        "instruction": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "proposed_correction": {
+      "type": "object",
+      "required": [
+        "action",
+        "rationale",
+        "author",
+        "approval",
+        "replacement_verified"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "revise-claim",
+            "replace-citation",
+            "remove-claim",
+            "obtain-text"
+          ]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 15
+        },
+        "replacement_text": {
+          "type": ["string", "null"]
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approval": {
+          "const": "unapproved"
+        },
+        "replacement_verified": {
+          "const": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replacement_text": {
+                "type": "string"
+              }
+            },
+            "required": ["replacement_text"]
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "revise-claim"
+              },
+              "replacement_text": {
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "source_evidence": {
+      "type": "object",
+      "required": ["id", "basis", "identity", "attribution", "quotes", "status"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "basis": {
+          "enum": ["fulltext", "readme", "abstract", "none"]
+        },
+        "identity": {
+          "type": "object"
+        },
+        "attribution": {
+          "enum": ["verified", "unverified"]
+        },
+        "quotes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "found"],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "found": {
+                "const": true
+              },
+              "tag": {
+                "$ref": "#/$defs/coordinate_tag"
+              }
+            }
+          }
+        },
+        "evidence_tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coordinate_tag"
+          }
+        },
+        "status": {
+          "const": "current-source-spans"
+        }
+      }
+    },
+    "correction_item": {
+      "type": "object",
+      "required": [
+        "finding_id",
+        "severity",
+        "type",
+        "location",
+        "bibliography_locations",
+        "next_action",
+        "applied"
+      ],
+      "properties": {
+        "finding_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": ["failure", "warning"]
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "type": ["string", "null"]
+        },
+        "occurrence_id": {
+          "type": ["string", "null"]
+        },
+        "atom_id": {
+          "type": ["string", "null"]
+        },
+        "sentence_id": {
+          "type": ["string", "null"]
+        },
+        "location": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "file": {
+              "type": ["string", "null"]
+            },
+            "line": {
+              "type": ["integer", "null"],
+              "minimum": 1
+            },
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source_byte_start": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            },
+            "source_byte_end": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            }
+          }
+        },
+        "bibliography_locations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "claim": {
+          "type": ["string", "null"]
+        },
+        "context": {
+          "type": ["string", "null"]
+        },
+        "assertion": {
+          "type": ["string", "null"]
+        },
+        "detail": {
+          "type": ["string", "null"]
+        },
+        "verdict": {
+          "type": ["string", "null"]
+        },
+        "status": {
+          "type": ["string", "null"]
+        },
+        "next_action": {
+          "$ref": "#/$defs/next_action"
+        },
+        "publication_status": {
+          "type": ["object", "null"]
+        },
+        "source_evidence": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/source_evidence"
+            }
+          ]
+        },
+        "proposed_correction": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/proposed_correction"
+            }
+          ]
+        },
+        "evidence_status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "applied": {
+          "const": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "evidence_status": {
+                "const": "suppressed-stale-report"
+              }
+            },
+            "required": ["evidence_status"]
+          },
+          "then": {
+            "properties": {
+              "source_evidence": {
+                "type": "null"
+              },
+              "proposed_correction": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

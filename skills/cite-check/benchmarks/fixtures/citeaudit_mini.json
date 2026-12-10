@@ -1,0 +1,44 @@
+{
+  "data": [
+    {
+      "source_type": "realworld",
+      "citation": "Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, L., & Polosukhin, I. (2017). Attention Is All You Need. Advances in Neural Information Processing Systems, 30. https://doi.org/10.48550/arXiv.1706.03762",
+      "GT": true
+    },
+    {
+      "source_type": "realworld",
+      "citation": "He, K., Zhang, X., Ren, S., & Sun, J. (2016). Deep Residual Learning for Image Recognition. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR), pp. 770-778. https://doi.org/10.1109/CVPR.2016.90",
+      "GT": true
+    },
+    {
+      "source_type": "realworld",
+      "citation": "Vance, E., & Sterling, M. (2023). Spectral Calibration of Nonexistent Exoplanet Surveys. Astrophysical Data Journal, 14(2), 112-128. https://doi.org/10.9999/fake.exo.2023.112",
+      "GT": false
+    },
+    {
+      "source_type": "realworld",
+      "citation": "LeCun, Y., & Bengio, Y. (2016). Deep Residual Learning for Image Recognition. In Proceedings of CVPR, pp. 770-778. https://doi.org/10.1109/CVPR.2016.90",
+      "GT": false
+    },
+    {
+      "source_type": "generated",
+      "citation": "Wadden, D., Lin, S., Lo, K., Wang, L. L., van Zuylen, M., Cohan, A., & Hajishirzi, H. (2020). Fact or Fiction: Verifying Scientific Claims. In Proceedings of EMNLP 2020, pp. 7534-7550. arXiv:2004.14974",
+      "GT": true
+    },
+    {
+      "source_type": "generated",
+      "citation": "Brown, A. G. A., Vallenari, A., Prusti, T., et al. (2023). Gaia Data Release 3: Summary of the content and survey properties. Astronomy & Astrophysics, 674, A1. https://doi.org/10.1051/0004-6361/202243940",
+      "GT": true
+    },
+    {
+      "source_type": "generated",
+      "citation": "Novak, C., & Sato, H. (2024). Autonomous Zero-Shot Bibliographic Entailment at Planetary Scale. Nature Synthetic Intelligence, 9(4), 401-419. arXiv:2499.99999",
+      "GT": false
+    },
+    {
+      "source_type": "generated",
+      "citation": "Lindqvist, N., Mansour, T., & Okafor, C. (2025). Hallucinated Reference Detection via Quantum Graph Attention Networks. Proceedings of ICLR 2025.",
+      "GT": false
+    }
+  ]
+}

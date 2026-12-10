@@ -70,6 +70,11 @@ jobs:
         run: |
           export CITE_CHECK_TEST_PYTHON="$(command -v python)"
           timeout --signal=TERM --kill-after=10s 300s bash skills/cite-check/tests/verify_mcp.sh
+      - name: Offline benchmark harness self-tests (zero network, zero skips)
+        run: >-
+          timeout --signal=TERM --kill-after=10s 120s
+          python -m unittest discover
+          -s skills/cite-check/benchmarks/tests -p 'test_*.py' -v
       - name: Installer and co-scientist integration
         if: matrix.integration
         run: |
