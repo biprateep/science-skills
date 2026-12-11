@@ -155,10 +155,11 @@ def update_mcp(args: argparse.Namespace) -> None:
                 )
         changed = False
         # Carry custom options across the legacy underscore-name migration.
+        migrated: dict[str, Any] = {}
         if args.mode == "install" and args.name not in servers:
             for name in names[1:]:
                 if name in servers:
-                    servers[args.name] = dict(servers[name])
+                    migrated = dict(servers[name])
                     changed = True
                     break
         for name in names:
@@ -169,11 +170,23 @@ def update_mcp(args: argparse.Namespace) -> None:
                 receipts.pop(name, None)
                 changed = True
         if args.mode == "install":
-            entry = servers.setdefault(args.name, {})
-            changed = changed or any(
-                entry.get(key) != val for key, val in desired.items()
-            )
-            entry.update(desired)
+            if args.name in servers:
+                entry = servers[args.name]
+                changed = changed or any(
+                    entry.get(key) != val for key, val in desired.items()
+                )
+                entry.update(desired)
+            else:
+                merged = {**migrated, **desired}
+                if args.client == "codex":
+                    # Avoid setdefault() on tomlkit OutOfOrderTableProxy, which
+                    # writes an empty table header and drops proxy mutations.
+                    table = tomlkit.table()
+                    table.update(merged)
+                    servers[args.name] = table
+                else:
+                    servers[args.name] = merged
+                changed = True
             receipts[args.name] = desired
         if args.dry_run:
             print(f"  [dry-run] {args.mode} owned {args.name} in {path}")

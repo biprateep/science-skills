@@ -220,6 +220,49 @@ def test_legacy_codex_alias_removed_with_nested_options(
     assert config["mcp_servers"]["other"]["command"] == "foreign"
 
 
+def test_codex_split_mcp_servers_out_of_order_table_proxy(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Split [mcp_servers.*] blocks must not produce an empty table entry."""
+    args = mcp_args(tmp_path, "codex")
+    args.name = "deep-review"
+    path = pathlib.Path(args.config)
+    path.write_text(
+        "[mcp_servers.first]\n"
+        'command = "first-cmd"\n'
+        "args = []\n\n"
+        "[desktop]\n"
+        'followUpQueueMode = "steer"\n\n'
+        "[mcp_servers.last]\n"
+        'command = "last-cmd"\n'
+        "args = []\n"
+    )
+    INSTALL.update_mcp(args)
+    parsed = tomlkit.parse(path.read_text())
+    assert parsed["mcp_servers"]["deep-review"]["command"] == args.python
+    assert parsed["mcp_servers"]["deep-review"]["args"] == [args.server]
+    assert parsed["desktop"]["followUpQueueMode"] == "steer"
+    assert parsed["mcp_servers"]["first"]["command"] == "first-cmd"
+    assert parsed["mcp_servers"]["last"]["command"] == "last-cmd"
+
+    # Re-running install preserves custom options on the split table.
+    parsed["mcp_servers"]["deep-review"]["startup_timeout_sec"] = 90
+    path.write_text(tomlkit.dumps(parsed))
+    INSTALL.update_mcp(args)
+    reparsed = tomlkit.parse(path.read_text())
+    assert reparsed["mcp_servers"]["deep-review"]["command"] == args.python
+    assert reparsed["mcp_servers"]["deep-review"]["args"] == [args.server]
+    assert reparsed["mcp_servers"]["deep-review"]["startup_timeout_sec"] == 90
+
+    # Uninstall removes only the owned entry from the split table.
+    args.mode = "uninstall"
+    INSTALL.update_mcp(args)
+    after = tomlkit.parse(path.read_text())
+    assert "deep-review" not in after["mcp_servers"]
+    assert after["mcp_servers"]["first"]["command"] == "first-cmd"
+    assert after["mcp_servers"]["last"]["command"] == "last-cmd"
+
+
 def test_dry_run_writes_nothing(tmp_path: pathlib.Path) -> None:
     """Dry runs neither create lockfiles nor configs nor ownership receipts."""
     args = links_args(tmp_path)
