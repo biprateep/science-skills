@@ -114,7 +114,17 @@
           },
           "effort": {
             "type": ["string", "null"],
-            "enum": ["low", "medium", "high", "max", null]
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra",
+              null
+            ]
           },
           "family": {
             "type": "string",
@@ -128,6 +138,10 @@
           "weight": {
             "type": "number",
             "minimum": 0.0
+          },
+          "api_base": {
+            "type": ["string", "null"],
+            "description": "Optional OpenAI-compatible HTTP base URL."
           }
         }
       }

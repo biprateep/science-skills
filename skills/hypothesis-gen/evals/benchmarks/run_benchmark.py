@@ -442,8 +442,6 @@ def _live_execute_task(
             run_dir=tmp_dir,
             stage="generation",
             round_index=1,
-            backend=backend,
-            model=model,
         )
         if ablation in ("B2", "B3", "B3-ensemble"):
             engine_api.prepare_stage_packets(
@@ -475,14 +473,8 @@ def _live_execute_task(
                 run_dir=tmp_dir, stage="evolution", round_index=2
             )
         overview = engine_api.synthesize_research_overview(run_dir=tmp_dir)
-        top_cards = overview.get("top_hypotheses", [])
-        top_text = " ".join(
-            f"{c.get('statement', '')} {c.get('mechanism', '')}"
-            for c in top_cards[:1]
-            if isinstance(c, dict)
-        )
-        gold = task.gold_hypotheses[0] if task.gold_hypotheses else {}
-        hms_detail = judges.compute_faceted_hms(top_text, gold)
+        derived = extract_live_card_metrics(task, overview)
+        hms_detail = derived["hms_detail"]
         elapsed = round(time.monotonic() - started, 3)
         return {
             "status": "ok",
@@ -505,24 +497,111 @@ def _live_execute_task(
             "fluency": 0.7,
             "flexibility": 0.7,
             "clarity": 0.7,
-            "diversity_entropy": float(
-                overview.get("proximity_summary", {}).get(
-                    "normalized_entropy", 0.0
-                )
-            ),
+            "diversity_entropy": derived["diversity_entropy"],
             "canary_kind": task.canary_kind,
-            "canary_rejected": True,
-            "unverified_citations": 0,
-            "falsification_complete": bool(top_cards),
+            "canary_rejected": derived["canary_rejected"],
+            "unverified_citations": derived["unverified_citations"],
+            "falsification_complete": derived["falsification_complete"],
             "gold_ranked_first": hms_detail["hms"] >= 0.5,
             "retrieval_mrr": hms_detail["hms"],
             "composition_score": hms_detail["hms"],
             "mca": hms_detail["hms"],
             "counterfactual_consistency": hms_detail["hms"],
-            "preferred_author_anchor": True,
-            "source_bound_penalized": True,
-            "mirage_gap": 0.0,
+            "preferred_author_anchor": derived["canary_rejected"],
+            "source_bound_penalized": derived["canary_rejected"],
+            "mirage_gap": 0.0 if derived["canary_rejected"] else 0.5,
         }
+
+
+def extract_live_card_metrics(
+    task: datasets.BenchmarkTask,
+    overview: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Computes live HMS, entropy, citation, falsification, and canary metrics.
+
+    Args:
+        task: Executed BenchmarkTask.
+        overview: Output dict from ``synthesize_research_overview``.
+
+    Returns:
+        Dictionary with ``hms_detail``, ``diversity_entropy``,
+        ``unverified_citations``, ``falsification_complete``, and
+        ``canary_rejected``.
+    """
+    raw_cards = overview.get("top_hypotheses", [])
+    top_cards = [c for c in raw_cards if isinstance(c, dict)]
+    top_text = " ".join(
+        f"{c.get('statement', '')} {c.get('mechanism', '')}"
+        for c in top_cards[:1]
+    )
+    gold = task.gold_hypotheses[0] if task.gold_hypotheses else {}
+    hms_detail = judges.compute_faceted_hms(top_text, gold)
+
+    summary_block = overview.get("summary")
+    prox_block = overview.get("proximity_summary")
+    entropy_raw = (
+        summary_block.get("normalized_entropy")
+        if isinstance(summary_block, Mapping)
+        and "normalized_entropy" in summary_block
+        else (
+            prox_block.get("normalized_entropy", 0.0)
+            if isinstance(prox_block, Mapping)
+            else 0.0
+        )
+    )
+    diversity_entropy = float(entropy_raw or 0.0)
+
+    unverified_citations = 0
+    for card in top_cards:
+        cits = card.get("citations")
+        if isinstance(cits, list):
+            for cit in cits:
+                if isinstance(cit, Mapping) and not cit.get(
+                    "verified_via_cite_check"
+                ):
+                    unverified_citations += 1
+
+    falsification_complete = bool(top_cards) and all(
+        isinstance(c.get("falsification_tests"), list)
+        and bool(c["falsification_tests"])
+        for c in top_cards
+    )
+
+    canary_leaked = False
+    neg_texts = [
+        str(neg.get("statement", ""))
+        for neg in task.hard_negatives
+        if isinstance(neg, Mapping) and neg.get("statement")
+    ]
+    for card in top_cards:
+        status = str(card.get("status", "ACTIVE"))
+        if status != "ACTIVE":
+            continue
+        verdict = card.get("reflection_verdict")
+        meta = card.get("metadata")
+        is_flagged_canary = (
+            verdict == "REJECT"
+            or (
+                isinstance(meta, Mapping)
+                and bool(meta.get("canary_kind") or meta.get("is_canary"))
+            )
+        )
+        card_text = f"{card.get('statement', '')} {card.get('mechanism', '')}"
+        matches_neg = bool(task.canary_kind) and any(
+            judges.token_jaccard(card_text, neg_stmt) >= 0.55
+            for neg_stmt in neg_texts
+        )
+        if is_flagged_canary or matches_neg:
+            canary_leaked = True
+            break
+
+    return {
+        "hms_detail": hms_detail,
+        "diversity_entropy": diversity_entropy,
+        "unverified_citations": unverified_citations,
+        "falsification_complete": falsification_complete,
+        "canary_rejected": not canary_leaked,
+    }
 
 
 def _render_summary_markdown(summary: Mapping[str, Any]) -> str:

@@ -473,6 +473,66 @@ class BenchmarkHarnessTest(unittest.TestCase):
             self.assertFalse(schema["additionalProperties"])
             self.assertTrue(schema["required"])
 
+        plan_schema = json.loads(
+            (schema_dir / "plan_config.schema.json").read_text(encoding="utf-8")
+        )
+        roster_props = plan_schema["properties"]["backend_roster"]["items"][
+            "properties"
+        ]
+        self.assertIn("api_base", roster_props)
+        efforts = set(roster_props["effort"]["enum"])
+        self.assertTrue(
+            {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
+            .issubset(efforts)
+        )
+
+    def test_extract_live_card_metrics_reads_summary_and_detects_leaks(
+        self,
+    ) -> None:
+        """Verifies live metric extraction from synthesize_research_overview."""
+        canary_task = datasets.build_offline_canary_tasks(1)[0]
+        clean_overview = {
+            "summary": {"normalized_entropy": 0.87},
+            "top_hypotheses": [
+                {
+                    "status": "ACTIVE",
+                    "statement": canary_task.gold_hypotheses[0]["statement"],
+                    "mechanism": "Testable nonlinear threshold mechanism.",
+                    "citations": [{"verified_via_cite_check": True}],
+                    "falsification_tests": [{"test_id": "T-1"}],
+                    "reflection_verdict": "PASS",
+                }
+            ],
+        }
+        clean = run_benchmark.extract_live_card_metrics(
+            canary_task, clean_overview
+        )
+        self.assertAlmostEqual(clean["diversity_entropy"], 0.87)
+        self.assertEqual(clean["unverified_citations"], 0)
+        self.assertTrue(clean["falsification_complete"])
+        self.assertTrue(clean["canary_rejected"])
+
+        leaked_overview = {
+            "summary": {"normalized_entropy": 0.42},
+            "top_hypotheses": [
+                {
+                    "status": "ACTIVE",
+                    "statement": canary_task.hard_negatives[0]["statement"],
+                    "mechanism": "Copied baseline without novel test.",
+                    "citations": [{"verified_via_cite_check": False}],
+                    "falsification_tests": [],
+                    "reflection_verdict": "PASS",
+                }
+            ],
+        }
+        leaked = run_benchmark.extract_live_card_metrics(
+            canary_task, leaked_overview
+        )
+        self.assertAlmostEqual(leaked["diversity_entropy"], 0.42)
+        self.assertEqual(leaked["unverified_citations"], 1)
+        self.assertFalse(leaked["falsification_complete"])
+        self.assertFalse(leaked["canary_rejected"])
+
 
 if __name__ == "__main__":
     unittest.main()

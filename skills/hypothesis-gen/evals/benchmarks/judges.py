@@ -183,12 +183,17 @@ def _token_set(text: str) -> set[str]:
     return {tok for tok in cleaned.split() if len(tok) >= 3}
 
 
-def _jaccard(left: str, right: str) -> float:
+def token_jaccard(left: str, right: str) -> float:
+    """Computes normalized 3+ character alphanumeric token Jaccard similarity."""
     a = _token_set(left)
     b = _token_set(right)
     if not a or not b:
         return 0.0
     return len(a & b) / len(a | b)
+
+
+def _jaccard(left: str, right: str) -> float:
+    return token_jaccard(left, right)
 
 
 def compute_faceted_hms(
