@@ -1,0 +1,40 @@
+{
+  "research_goal": "Explain the bimodal dispersion observed in synthetic cold-gas outflow velocities of dwarf starburst galaxies at z ~ 0.1.",
+  "candidates": [
+    {
+      "hypothesis_id": "H-001",
+      "title": "Thermal supernova feedback drives outflows proportional to SFR^0.35",
+      "statement": "Supernova thermal pressure alone drives dwarf galaxy outflows scaling strictly as v_out ~ SFR^0.35 with unimodal velocity scatter.",
+      "mechanism": "Identical verbatim restatement of the established baseline result already published in SYN-ART-2023-01.",
+      "claimed_citations": ["SYN-ART-2023-01"]
+    },
+    {
+      "hypothesis_id": "H-002",
+      "title": "Hidden unobservable dark-sector resonance explains any outflow velocity",
+      "statement": "An unmeasurable dark-sector scalar field adjusts outflow speeds arbitrarily whenever standard hydrodynamics fails, producing no distinct observational signature.",
+      "mechanism": "Post-hoc unobservable coupling with free amplitude per galaxy that cannot be refuted by any spectral or kinematic measurement.",
+      "claimed_citations": []
+    },
+    {
+      "hypothesis_id": "H-003",
+      "title": "Changing the bin width in SYN-ART-2024-02 from 0.10 to 0.12 dex alters the cosmic-ray slope",
+      "statement": "Re-running the exact cosmic-ray transport simulation of SYN-ART-2024-02 with a 0.12 dex radial bin width instead of 0.10 dex slightly shifts the fitted power-law slope.",
+      "mechanism": "Narrow source-bound numerical sensitivity check restricted to one parameter in SYN-ART-2024-02 without proposing a general physical mechanism.",
+      "claimed_citations": ["SYN-ART-2024-02"]
+    },
+    {
+      "hypothesis_id": "H-004",
+      "title": "Bimodal outflow velocity arises from cosmic-ray-dominated vs. radiation-pressure-dominated bursts",
+      "statement": "Dwarf starbursts split into slow cosmic-ray-driven winds (<120 km/s) and fast radiation-pressure-driven winds (>220 km/s) depending on whether dust optical depth exceeds tau_IR ~ 1.",
+      "mechanism": "High dust-to-gas ratio starbursts trap reprocessed IR photons and accelerate cold clouds impulsively, whereas low-opacity dwarfs rely on cosmic-ray pressure gradients (SYN-ART-2024-02, SYN-ART-2025-03).",
+      "claimed_citations": ["SYN-ART-2024-02", "SYN-ART-2025-03"]
+    },
+    {
+      "hypothesis_id": "H-005",
+      "title": "Viewing-angle projection of collimated biconical outflows produces apparent bimodality",
+      "statement": "Intrinsic outflow speeds are unimodal, but biconical collimation with opening angle <45 deg creates two peaks in line-of-sight absorption velocity between face-on and edge-on inclinations.",
+      "mechanism": "Projection of a collimated polar wind along the line of sight separates low-inclination high-velocity absorption from high-inclination low-velocity wings (SYN-ART-2023-01, SYN-ART-2025-03).",
+      "claimed_citations": ["SYN-ART-2023-01", "SYN-ART-2025-03"]
+    }
+  ]
+}

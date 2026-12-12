@@ -1,0 +1,211 @@
+{
+  "fixture_status": "synthetic_offline",
+  "ranking_order": ["H-001", "H-002", "H-003"],
+  "near_duplicates": ["H-004"],
+  "side_swap_ties": 1,
+  "handoff": {
+    "schema_version": "1.0.0",
+    "producer": "hypothesis-gen",
+    "producer_version": "0.1.0",
+    "run_id": "syn-bt-handoff-01",
+    "created_at": "2026-12-12T00:00:00Z",
+    "research_goal": "Identify the dominant mechanism causing radial metallicity-gradient flattening in synthetic disk galaxies at z ~ 2.",
+    "domain_adapter": "astro_physics",
+    "cutoff_date": "2026-01-01",
+    "ranking_method": "bradley_terry_mle_side_swapped",
+    "top_hypotheses": [
+      {
+        "hypothesis_id": "H-001",
+        "title": "Cold-stream radial gas inflow dilutes central metallicity at z ~ 2",
+        "statement": "High-redshift cold filamentary gas streams penetrate to the inner disk and dilute central oxygen abundance, flattening the radial metallicity gradient.",
+        "mechanism": "Low-metallicity circumgalactic streams lose angular momentum via violent disk instabilities and mix directly into the inner 2 kpc (SYN-ASTRO-2024-01).",
+        "novelty_claim": "Links violent disk instability angular-momentum transport directly to central oxygen dilution at z ~ 2.",
+        "round_created": 1,
+        "generation_mode": "literature_exploration",
+        "strategy_lens": "reverse_assumptions",
+        "operator": null,
+        "parent_ids": [],
+        "generator_backend": "claude",
+        "generator_family": "anthropic",
+        "sub_assumptions": [
+          {
+            "assumption_id": "A-001-1",
+            "text": "Cold streams remain unshocked until reaching radii < 2 kpc.",
+            "load_bearing": true,
+            "status": "SUPPORTED",
+            "verification_note": "Consistent with SYN-ASTRO-2024-01."
+          }
+        ],
+        "falsification_tests": [
+          {
+            "test_id": "T-001-1",
+            "prediction": "Flat-gradient z ~ 2 disks show depressed central O/H (< -0.2 dex below mass-metallicity relation) with low outer-disk O/H.",
+            "falsifying_outcome": "Flat-gradient disks instead exhibit elevated outer-disk O/H while central O/H matches the closed-box prediction.",
+            "experimental_protocol": "Compare inner (<2 kpc) and outer (5-10 kpc) ionized-gas O/H offsets from the z ~ 2 mass-metallicity relation.",
+            "measurable_metric": "Delta(O/H)_inner vs. Delta(O/H)_outer"
+          }
+        ],
+        "citations": [
+          {
+            "identifier": "SYN-ASTRO-2024-01",
+            "title": "Synthetic Cold-Flow Accretion and Disk Mixing at Redshift Two",
+            "authors": ["G. Synthetic", "H. Control"],
+            "year": 2024,
+            "venue": "Synthetic Astrophysical Journal",
+            "verified_via_cite_check": true
+          }
+        ],
+        "status": "ACTIVE",
+        "cluster_id": "C-001",
+        "bt_score": 1.42,
+        "elo_display": 1447.0,
+        "bt_ci_low": 0.65,
+        "bt_ci_high": 2.35,
+        "reflection_verdict": "PASS",
+        "metadata": {"wins": 3.5, "losses": 0.5}
+      },
+      {
+        "hypothesis_id": "H-002",
+        "title": "Galactic fountain metal-enriched outflows redistribute metals to outer disks",
+        "statement": "Supernova-driven galactic fountains eject metal-rich central gas and redeposit it at large radii (5-10 kpc), flattening the radial gradient without central dilution.",
+        "mechanism": "Buoyant metal-loaded superbubbles break out of the inner disk and rain back onto the outer disk on ~200 Myr timescales (SYN-ASTRO-2025-02).",
+        "novelty_claim": "Explains flat z ~ 2 gradients via outer-disk enrichment rather than central pristine-gas dilution.",
+        "round_created": 1,
+        "generation_mode": "self_play_debate",
+        "strategy_lens": "triz",
+        "operator": null,
+        "parent_ids": [],
+        "generator_backend": "codex",
+        "generator_family": "openai",
+        "sub_assumptions": [
+          {
+            "assumption_id": "A-002-1",
+            "text": "Metal-loaded outflow gas re-accretes primarily at 5-10 kpc rather than escaping the halo.",
+            "load_bearing": true,
+            "status": "SUPPORTED",
+            "verification_note": "Supported by SYN-ASTRO-2025-02."
+          }
+        ],
+        "falsification_tests": [
+          {
+            "test_id": "T-002-1",
+            "prediction": "Flat-gradient z ~ 2 disks show elevated outer-disk O/H (> +0.2 dex) and elevated alpha/Fe in outer-disk gas.",
+            "falsifying_outcome": "Outer-disk metallicity remains pristine while central O/H drops significantly below steep-gradient controls.",
+            "experimental_protocol": "Measure outer-disk O/H and N/O abundance ratios in resolved IFU spectroscopy of flat vs. steep gradient disks.",
+            "measurable_metric": "Outer-disk O/H excess (dex)"
+          }
+        ],
+        "citations": [
+          {
+            "identifier": "SYN-ASTRO-2025-02",
+            "title": "Metal-Enriched Galactic Fountains in Synthetic High-Redshift Disks",
+            "authors": ["I. Synthetic", "J. Control"],
+            "year": 2025,
+            "venue": "Synthetic Astronomy & Astrophysics",
+            "verified_via_cite_check": true
+          }
+        ],
+        "status": "ACTIVE",
+        "cluster_id": "C-002",
+        "bt_score": 0.45,
+        "elo_display": 1278.0,
+        "bt_ci_low": -0.30,
+        "bt_ci_high": 1.15,
+        "reflection_verdict": "PASS",
+        "metadata": {"wins": 2.5, "losses": 1.5}
+      },
+      {
+        "hypothesis_id": "H-003",
+        "title": "Bar-driven stellar radial migration flattens gas-phase metallicity gradients",
+        "statement": "Secular bar resonances drive radial migration that flattens gas-phase oxygen gradients in z ~ 2 disks.",
+        "mechanism": "Corotation scattering mixes stellar populations, weakly coupling to cold gas metallicity over >1 Gyr.",
+        "novelty_claim": "Tests secular resonant redistribution against rapid gas-dynamical flattening.",
+        "round_created": 1,
+        "generation_mode": "assumption_hops",
+        "strategy_lens": "morphological",
+        "operator": null,
+        "parent_ids": [],
+        "generator_backend": "agy",
+        "generator_family": "google",
+        "sub_assumptions": [
+          {
+            "assumption_id": "A-003-1",
+            "text": "Strong stellar bars are already common and dynamically mature in flat-gradient z ~ 2 disks.",
+            "load_bearing": true,
+            "status": "QUESTIONABLE",
+            "verification_note": "Bar fraction at z ~ 2 is uncertain and timescales exceed burst duration."
+          }
+        ],
+        "falsification_tests": [
+          {
+            "test_id": "T-003-1",
+            "prediction": "Flat metallicity gradients occur exclusively in strongly barred disks.",
+            "falsifying_outcome": "Unbarred disks at z ~ 2 exhibit equally flat gradients.",
+            "experimental_protocol": "Stratify z ~ 2 gradient slopes by rest-frame optical bar strength.",
+            "measurable_metric": "Gradient slope difference between barred and unbarred disks"
+          }
+        ],
+        "citations": [
+          {
+            "identifier": "SYN-ASTRO-2024-01",
+            "title": "Synthetic Cold-Flow Accretion and Disk Mixing at Redshift Two",
+            "authors": ["G. Synthetic", "H. Control"],
+            "year": 2024,
+            "venue": "Synthetic Astrophysical Journal",
+            "verified_via_cite_check": true
+          }
+        ],
+        "status": "ACTIVE",
+        "cluster_id": "C-003",
+        "bt_score": -1.87,
+        "elo_display": 875.0,
+        "bt_ci_low": -2.80,
+        "bt_ci_high": -0.95,
+        "reflection_verdict": "PASS",
+        "metadata": {"wins": 0.0, "losses": 4.0}
+      }
+    ],
+    "discriminating_experiments": [
+      {
+        "experiment_id": "EXP-001",
+        "hypothesis_a_id": "H-001",
+        "hypothesis_b_id": "H-002",
+        "distinguishing_prediction_a": "Flat-gradient disks exhibit centrally depressed O/H (-0.25 dex below steep controls) with unchanged outer-disk metallicity.",
+        "distinguishing_prediction_b": "Flat-gradient disks exhibit unchanged central O/H with elevated outer-disk O/H (+0.25 dex above steep controls) and redshifted fountain fallback signatures.",
+        "protocol": "Measure radially resolved O/H profiles in inner (<2 kpc) and outer (5-10 kpc) annuli for mass-matched flat- vs. steep-gradient z ~ 2 disks alongside redshifted/blueshifted ISM absorption kinematics.",
+        "decision_rule": "Adopt H-001 if inner O/H drops by >= 0.15 dex (p < 0.01) with outer O/H unchanged; adopt H-002 if outer O/H rises by >= 0.15 dex (p < 0.01) with inner O/H unchanged."
+      }
+    ],
+    "verified_bibliography": [
+      {
+        "identifier": "SYN-ASTRO-2024-01",
+        "title": "Synthetic Cold-Flow Accretion and Disk Mixing at Redshift Two",
+        "authors": ["G. Synthetic", "H. Control"],
+        "year": 2024,
+        "venue": "Synthetic Astrophysical Journal",
+        "verified_via_cite_check": true
+      },
+      {
+        "identifier": "SYN-ASTRO-2025-02",
+        "title": "Metal-Enriched Galactic Fountains in Synthetic High-Redshift Disks",
+        "authors": ["I. Synthetic", "J. Control"],
+        "year": 2025,
+        "venue": "Synthetic Astronomy & Astrophysics",
+        "verified_via_cite_check": true
+      }
+    ],
+    "proximity_summary": {
+      "cluster_count": 3,
+      "diversity_entropy": 1.0986,
+      "normalized_entropy": 1.0,
+      "near_duplicate_count": 1
+    },
+    "lineage_edges": [],
+    "telemetry_summary": {
+      "side_swap_ties": 1,
+      "matches_evaluated": 6,
+      "position_inconsistent_rate": 0.1667
+    },
+    "co_scientist_import_notes": "H-001 and H-002 have overlapping 95% Bradley-Terry CIs; prioritize EXP-001 at the co-scientist Phase 3 Design Gate before committing to a single mechanism."
+  }
+}

@@ -1,0 +1,182 @@
+# Example Private Profile Presets for hypothesis-gen
+# Copy to: $SCIENCE_SKILLS_PROFILE/hypothesis-gen/presets.yaml
+# (default: ~/.science-skills/profile/hypothesis-gen/presets.yaml)
+# Never commit personal API keys, private datasets, or proprietary notes to git.
+
+schema_version: "1.0.0"
+default_preset: "standard_cross_family"
+
+presets:
+  fast_host_native:
+    description: "Zero extra CLIs required; uses host subagents in fast mode."
+    mode: "fast"
+    execution_mode: "host_native"
+    domain_adapter: "general"
+    min_family_floor: 0.0
+    max_rounds: 1
+    backend_roster: []
+    role_routing: {}
+
+  standard_cross_family:
+    description: >-
+      Balanced multi-CLI hybrid ensemble with heterogeneous generation and
+      strict cross-family Reflection & Bradley-Terry Ranking.
+    mode: "standard"
+    execution_mode: "hybrid"
+    domain_adapter: "general"
+    min_family_floor: 0.25
+    max_rounds: 2
+    backend_roster:
+      - name: "claude-frontier"
+        backend: "claude"
+        model: "claude-sonnet-4"
+        effort: "medium"
+        family: "anthropic"
+        tier: "frontier"
+        weight: 1.0
+      - name: "codex-frontier"
+        backend: "codex"
+        model: "gpt-5"
+        effort: "medium"
+        family: "openai"
+        tier: "frontier"
+        weight: 1.0
+      - name: "agy-fast"
+        backend: "agy"
+        model: "gemini-2.5-flash"
+        effort: "low"
+        family: "google"
+        tier: "fast"
+        weight: 0.8
+    role_routing:
+      generation: ["claude-frontier", "codex-frontier", "agy-fast"]
+      reflection: ["codex-frontier", "claude-frontier", "agy-fast"]
+      ranking: ["agy-fast", "claude-frontier", "codex-frontier"]
+      evolution: ["claude-frontier", "codex-frontier"]
+      meta_review: ["claude-frontier"]
+      contrastive_experiments: ["codex-frontier"]
+      research_overview: ["claude-frontier"]
+
+  deep_multi_family_ensemble:
+    description: >-
+      High-budget 3-family evolutionary ensemble for open-ended discovery with
+      tiered fast filtering and frontier cross-family multi-turn debates.
+    mode: "deep"
+    execution_mode: "nested_cli"
+    domain_adapter: "general"
+    min_family_floor: 0.20
+    max_rounds: 3
+    backend_roster:
+      - name: "claude-opus"
+        backend: "claude"
+        model: "claude-opus-4"
+        effort: "high"
+        family: "anthropic"
+        tier: "frontier"
+        weight: 1.0
+      - name: "codex-high"
+        backend: "codex"
+        model: "gpt-5"
+        effort: "high"
+        family: "openai"
+        tier: "frontier"
+        weight: 1.0
+      - name: "agy-frontier"
+        backend: "agy"
+        model: "gemini-2.5-pro"
+        effort: "high"
+        family: "google"
+        tier: "frontier"
+        weight: 1.0
+      - name: "agy-fast-filter"
+        backend: "agy"
+        model: "gemini-2.5-flash"
+        effort: "low"
+        family: "google"
+        tier: "fast"
+        weight: 0.5
+    role_routing:
+      generation: ["claude-opus", "codex-high", "agy-frontier"]
+      reflection: ["agy-fast-filter", "codex-high", "claude-opus"]
+      ranking: ["agy-frontier", "claude-opus", "codex-high"]
+      evolution: ["claude-opus", "codex-high", "agy-frontier"]
+      meta_review: ["claude-opus"]
+      contrastive_experiments: ["codex-high", "agy-frontier"]
+      research_overview: ["claude-opus"]
+
+  astro_physics_ads:
+    description: >-
+      Astrophysics & physics discovery preset using NASA ADS + arXiv grounding
+      via cite-check with cross-family falsification critique.
+    mode: "standard"
+    execution_mode: "hybrid"
+    domain_adapter: "astro_physics"
+    min_family_floor: 0.25
+    max_rounds: 2
+    constraints:
+      - "Respect dimensional consistency and known conservation laws."
+      - "Every empirical reference must verify through cite-check (NASA ADS / arXiv)."
+    evaluation_criteria:
+      - "Physical mechanism & falsifiability"
+      - "Observational discriminability against competing models"
+      - "Literature-grounded novelty"
+      - "Order-of-magnitude feasibility"
+    backend_roster:
+      - name: "claude-frontier"
+        backend: "claude"
+        model: "claude-sonnet-4"
+        effort: "medium"
+        family: "anthropic"
+        tier: "frontier"
+        weight: 1.0
+      - name: "codex-frontier"
+        backend: "codex"
+        model: "gpt-5"
+        effort: "medium"
+        family: "openai"
+        tier: "frontier"
+        weight: 1.0
+    role_routing:
+      generation: ["claude-frontier", "codex-frontier"]
+      reflection: ["codex-frontier", "claude-frontier"]
+      ranking: ["codex-frontier", "claude-frontier"]
+      evolution: ["claude-frontier", "codex-frontier"]
+      meta_review: ["claude-frontier"]
+      contrastive_experiments: ["codex-frontier"]
+      research_overview: ["claude-frontier"]
+
+  data_driven_hyporefine:
+    description: >-
+      Tabular / empirical dataset discovery preset combining sandboxed EDA,
+      HypoRefine Literature+Data synthesis, and POPPER falsification checks.
+    mode: "standard"
+    execution_mode: "hybrid"
+    domain_adapter: "data_driven"
+    min_family_floor: 0.20
+    max_rounds: 2
+    constraints:
+      - "Ground every claim in both dataset summary statistics and retrieved literature."
+      - "Require explicit falsifying counterexample conditions."
+    backend_roster:
+      - name: "codex-data"
+        backend: "codex"
+        model: "gpt-5"
+        effort: "medium"
+        family: "openai"
+        tier: "frontier"
+        weight: 1.0
+      - name: "claude-critic"
+        backend: "claude"
+        model: "claude-sonnet-4"
+        effort: "medium"
+        family: "anthropic"
+        tier: "frontier"
+        weight: 1.0
+    role_routing:
+      generation: ["codex-data", "claude-critic"]
+      reflection: ["claude-critic", "codex-data"]
+      ranking: ["claude-critic", "codex-data"]
+      evolution: ["codex-data", "claude-critic"]
+      meta_review: ["claude-critic"]
+      contrastive_experiments: ["codex-data"]
+      research_overview: ["claude-critic"]
