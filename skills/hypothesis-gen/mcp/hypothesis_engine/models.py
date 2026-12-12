@@ -713,11 +713,62 @@ class HypothesisHandoff:
     proximity_summary: dict[str, Any]
     lineage_edges: list[dict[str, Any]]
     telemetry_summary: dict[str, Any]
-    co_scientist_import_notes: list[str] = dataclasses.field(
-        default_factory=list
-    )
+    co_scientist_import_notes: str = ""
     ranking_method: str = "bradley_terry_mle_side_swapped"
     schema_version: str = config.SCHEMA_VERSION
     producer: str = "hypothesis-gen"
     producer_version: str = config.PACKAGE_VERSION
     created_at: str = dataclasses.field(default_factory=utc_now_iso)
+
+    @classmethod
+    def from_mapping(cls, data: Mapping[str, Any]) -> HypothesisHandoff:
+        """Reconstructs a HypothesisHandoff, normalizing notes to ``str``."""
+        raw_notes = data.get("co_scientist_import_notes")
+        if isinstance(raw_notes, Sequence) and not isinstance(raw_notes, str):
+            notes = " ".join(
+                str(part).strip() for part in raw_notes if str(part).strip()
+            )
+        else:
+            notes = str(raw_notes or "").strip()
+        return cls(
+            run_id=str(data.get("run_id") or "").strip(),
+            research_goal=str(data.get("research_goal") or "").strip(),
+            domain_adapter=str(
+                data.get("domain_adapter") or config.DEFAULT_DOMAIN_ADAPTER
+            ).strip(),
+            cutoff_date=validate_cutoff_date(data.get("cutoff_date")),
+            top_hypotheses=[
+                dict(item)
+                for item in (data.get("top_hypotheses") or ())
+                if isinstance(item, Mapping)
+            ],
+            discriminating_experiments=[
+                dict(item)
+                for item in (data.get("discriminating_experiments") or ())
+                if isinstance(item, Mapping)
+            ],
+            verified_bibliography=[
+                dict(item)
+                for item in (data.get("verified_bibliography") or ())
+                if isinstance(item, Mapping)
+            ],
+            proximity_summary=dict(data.get("proximity_summary") or {}),
+            lineage_edges=[
+                dict(item)
+                for item in (data.get("lineage_edges") or ())
+                if isinstance(item, Mapping)
+            ],
+            telemetry_summary=dict(data.get("telemetry_summary") or {}),
+            co_scientist_import_notes=notes,
+            ranking_method=str(
+                data.get("ranking_method") or "bradley_terry_mle_side_swapped"
+            ),
+            schema_version=str(
+                data.get("schema_version") or config.SCHEMA_VERSION
+            ),
+            producer=str(data.get("producer") or "hypothesis-gen"),
+            producer_version=str(
+                data.get("producer_version") or config.PACKAGE_VERSION
+            ),
+            created_at=str(data.get("created_at") or utc_now_iso()),
+        )

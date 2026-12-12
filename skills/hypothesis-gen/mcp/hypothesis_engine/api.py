@@ -1579,11 +1579,11 @@ def export_co_scientist_handoff(
             },
             lineage_edges=lineage_edges,
             telemetry_summary=telemetry,
-            co_scientist_import_notes=[
+            co_scientist_import_notes=(
                 "Ingest top_hypotheses and discriminating_experiments at "
-                "co-scientist Phase 3 Design Gate.",
-                "All entries in verified_bibliography passed cite-check.",
-            ],
+                "co-scientist Phase 3 Design Gate. All entries in "
+                "verified_bibliography passed cite-check."
+            ),
         )
         dest = (
             pathlib.Path(output_path).expanduser().resolve()

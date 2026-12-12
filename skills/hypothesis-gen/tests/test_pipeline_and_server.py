@@ -270,6 +270,8 @@ def test_full_b3_ensemble_offline_pipeline_and_non_destructive_lineage(
     h_doc = handoff["handoff"]
     assert h_doc["producer"] == "hypothesis-gen"
     assert h_doc["ranking_method"] == "bradley_terry_mle_side_swapped"
+    assert isinstance(h_doc["co_scientist_import_notes"], str)
+    assert h_doc["co_scientist_import_notes"]
     assert len(h_doc["lineage_edges"]) >= 2
     assert all(
         c["verified_via_cite_check"] is True
