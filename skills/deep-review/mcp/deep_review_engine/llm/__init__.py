@@ -2,56 +2,102 @@
 # Upstream: https://github.com/biprateep/we-have-alphaevolve-at-home
 # Copyright 2026 Local AlphaEvolve Contributors.
 # Licensed under the Apache License, Version 2.0.
-"""Thread-safe multi-CLI and HTTP LLM backend layer for Deep Review."""
+"""Backward-compatible re-export shim for ``shared.llm_backends``."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-import concurrent.futures
 from typing import Any
 
+# Importing exceptions first ensures the repo root is on sys.path so
+# shared.llm_backends resolves cleanly in both pytest and MCP .venv runtimes.
 from deep_review_engine import exceptions
-from deep_review_engine.llm import base
-from deep_review_engine.llm import cli_engines
-from deep_review_engine.llm import discovery
-from deep_review_engine.llm import mock_engine
-from deep_review_engine.llm import openai_engine
+from shared import llm_backends as _shared_llm
 
-AGY_STREAM_JSON_THRESHOLD_BYTES = cli_engines.AGY_STREAM_JSON_THRESHOLD_BYTES
-AgyCLIEngine = cli_engines.AgyCLIEngine
-BackendConfig = base.BackendConfig
-BaseCLIEngine = cli_engines.BaseCLIEngine
-ClaudeCLIEngine = cli_engines.ClaudeCLIEngine
-CodexCLIEngine = cli_engines.CodexCLIEngine
-DEFAULT_SYSTEM_PROMPT = base.DEFAULT_SYSTEM_PROMPT
-LLMEngine = base.LLMEngine
-LLMRequest = base.LLMRequest
-LLMResponse = base.LLMResponse
-MockLLMEngine = mock_engine.MockLLMEngine
-ModelInfo = discovery.ModelInfo
-OpenAICompatibleEngine = openai_engine.OpenAICompatibleEngine
-VALID_EFFORTS = discovery.VALID_EFFORTS
-build_sanitized_env = cli_engines.build_sanitized_env
-discover_agy_models = discovery.discover_agy_models
-discover_claude_models = discovery.discover_claude_models
-discover_codex_models = discovery.discover_codex_models
-discover_models = discovery.discover_models
-discover_openai_models = discovery.discover_openai_models
-extract_cli_response_text = cli_engines.extract_cli_response_text
-infer_supports_vision = discovery.infer_supports_vision
-model_id_encodes_effort = discovery.model_id_encodes_effort
-parse_agy_models_output = discovery.parse_agy_models_output
-recommended_timeout_for_effort = discovery.recommended_timeout_for_effort
-resolve_effort_for_backend = discovery.resolve_effort_for_backend
+AGY_STREAM_JSON_THRESHOLD_BYTES = _shared_llm.AGY_STREAM_JSON_THRESHOLD_BYTES
+AgyCLIEngine = _shared_llm.AgyCLIEngine
+AuthCircuitBreaker = _shared_llm.AuthCircuitBreaker
+BackendAvailability = _shared_llm.BackendAvailability
+BackendConfig = _shared_llm.BackendConfig
+BackendPool = _shared_llm.BackendPool
+BackendSpec = _shared_llm.BackendSpec
+BaseCLIEngine = _shared_llm.BaseCLIEngine
+ClaudeCLIEngine = _shared_llm.ClaudeCLIEngine
+CodexCLIEngine = _shared_llm.CodexCLIEngine
+DEFAULT_SYSTEM_PROMPT = _shared_llm.DEFAULT_SYSTEM_PROMPT
+EnsembleRouter = _shared_llm.EnsembleRouter
+LLMEngine = _shared_llm.LLMEngine
+LLMRequest = _shared_llm.LLMRequest
+LLMResponse = _shared_llm.LLMResponse
+MockLLMEngine = _shared_llm.MockLLMEngine
+ModelInfo = _shared_llm.ModelInfo
+OpenAICompatibleEngine = _shared_llm.OpenAICompatibleEngine
+VALID_EFFORTS = _shared_llm.VALID_EFFORTS
+
+build_sanitized_env = _shared_llm.build_sanitized_env
+canonical_family = _shared_llm.canonical_family
+discover_agy_models = _shared_llm.discover_agy_models
+discover_backends = _shared_llm.discover_backends
+discover_claude_models = _shared_llm.discover_claude_models
+discover_codex_models = _shared_llm.discover_codex_models
+discover_models = _shared_llm.discover_models
+discover_openai_models = _shared_llm.discover_openai_models
+extract_cli_response_text = _shared_llm.extract_cli_response_text
+get_backend_factory = _shared_llm.get_backend_factory
+infer_supports_vision = _shared_llm.infer_supports_vision
+list_registered_backends = _shared_llm.list_registered_backends
+model_id_encodes_effort = _shared_llm.model_id_encodes_effort
+parse_agy_models_output = _shared_llm.parse_agy_models_output
+parse_codex_stderr_usage = _shared_llm.parse_codex_stderr_usage
+probe_backend_auth = _shared_llm.probe_backend_auth
+recommended_timeout_for_effort = _shared_llm.recommended_timeout_for_effort
+register_backend = _shared_llm.register_backend
+resolve_effort_for_backend = _shared_llm.resolve_effort_for_backend
+
+
+def create_engine(
+    backend_config: BackendConfig | BackendSpec | Mapping[str, Any],
+    seed: int = 42,
+    *,
+    circuit_breaker: AuthCircuitBreaker | None = None,
+) -> LLMEngine:
+    """Instantiates an ``LLMEngine``, mapping config errors to ConfigError."""
+    try:
+        return _shared_llm.create_engine(
+            backend_config,
+            seed=seed,
+            circuit_breaker=circuit_breaker,
+        )
+    except exceptions.BackendConfigError as error:
+        raise exceptions.ConfigError(
+            str(error), details=dict(error.details)
+        ) from error
+
+
+def run_parallel_requests(
+    items: Sequence[tuple[LLMEngine, LLMRequest]],
+    max_workers: int = 4,
+) -> list[LLMResponse]:
+    """Executes requests concurrently, wrapping backend errors for review."""
+    try:
+        return _shared_llm.run_parallel_requests(items, max_workers=max_workers)
+    except exceptions.LLMBackendError as error:
+        raise exceptions.wrap_llm_error(error) from error
+
 
 __all__ = [
     "AGY_STREAM_JSON_THRESHOLD_BYTES",
     "AgyCLIEngine",
+    "AuthCircuitBreaker",
+    "BackendAvailability",
     "BackendConfig",
+    "BackendPool",
+    "BackendSpec",
     "BaseCLIEngine",
     "ClaudeCLIEngine",
     "CodexCLIEngine",
     "DEFAULT_SYSTEM_PROMPT",
+    "EnsembleRouter",
     "LLMEngine",
     "LLMRequest",
     "LLMResponse",
@@ -60,80 +106,24 @@ __all__ = [
     "OpenAICompatibleEngine",
     "VALID_EFFORTS",
     "build_sanitized_env",
+    "canonical_family",
     "create_engine",
     "discover_agy_models",
+    "discover_backends",
     "discover_claude_models",
     "discover_codex_models",
     "discover_models",
     "discover_openai_models",
     "extract_cli_response_text",
+    "get_backend_factory",
     "infer_supports_vision",
+    "list_registered_backends",
     "model_id_encodes_effort",
     "parse_agy_models_output",
+    "parse_codex_stderr_usage",
+    "probe_backend_auth",
     "recommended_timeout_for_effort",
+    "register_backend",
     "resolve_effort_for_backend",
     "run_parallel_requests",
 ]
-
-
-def create_engine(
-    backend_config: BackendConfig | Mapping[str, Any],
-    seed: int = 42,
-) -> LLMEngine:
-    """Instantiates a thread-safe ``LLMEngine`` from a backend config.
-
-    Args:
-      backend_config: A :class:`BackendConfig` or raw configuration mapping.
-      seed: Base random seed for thread-local retry jitter RNGs.
-
-    Returns:
-      Initialized :class:`LLMEngine` instance.
-
-    Raises:
-      exceptions.ConfigError: If ``backend_config.backend`` is unsupported.
-    """
-    cfg = (
-        backend_config
-        if isinstance(backend_config, BackendConfig)
-        else BackendConfig.from_mapping(backend_config)
-    )
-    backend = cfg.backend.strip().lower()
-    if backend == "agy":
-        return cli_engines.AgyCLIEngine(cfg, seed=seed)
-    if backend == "claude":
-        return cli_engines.ClaudeCLIEngine(cfg, seed=seed)
-    if backend == "codex":
-        return cli_engines.CodexCLIEngine(cfg, seed=seed)
-    if backend in {"openai", "openai_compatible", "vllm", "ollama"}:
-        return openai_engine.OpenAICompatibleEngine(cfg, seed=seed)
-    if backend == "mock":
-        return mock_engine.MockLLMEngine(backend_config=cfg)
-    raise exceptions.ConfigError(
-        f"Unsupported LLM backend: {cfg.backend!r}",
-        details={"backend": cfg.backend},
-    )
-
-
-def run_parallel_requests(
-    items: Sequence[tuple[LLMEngine, LLMRequest]],
-    max_workers: int = 4,
-) -> list[LLMResponse]:
-    """Executes ``(engine, request)`` pairs concurrently, preserving order.
-
-    Args:
-      items: Sequence of ``(engine, request)`` tuples to invoke.
-      max_workers: Maximum concurrent worker threads (clamped to ``>= 1``).
-
-    Returns:
-      List of :class:`LLMResponse` objects aligned 1-to-1 with ``items``.
-    """
-    if not items:
-        return []
-    workers = max(1, min(int(max_workers), len(items)))
-    if workers == 1:
-        return [engine.generate(req) for engine, req in items]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
-        futures = [
-            executor.submit(engine.generate, req) for engine, req in items
-        ]
-        return [future.result() for future in futures]

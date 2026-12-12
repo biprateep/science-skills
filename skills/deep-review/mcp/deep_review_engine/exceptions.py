@@ -1,12 +1,35 @@
 """Typed exception hierarchy for the deep-review engine.
 
 Every blocked check, configuration error, or backend failure raises a specific
-exception rather than silently passing.
+exception rather than silently passing. LLM backend exception classes are
+re-exported from ``shared.llm_backends.exceptions`` for full compatibility
+across skills.
 """
 
 from __future__ import annotations
 
+import pathlib
+import sys
 from typing import Any
+
+
+def _ensure_repo_root_on_path() -> pathlib.Path | None:
+    """Adds the repository root containing ``shared/llm_backends`` to path."""
+    here = pathlib.Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "shared" / "llm_backends").is_dir():
+            root_str = str(parent)
+            if root_str not in sys.path:
+                sys.path.insert(0, root_str)
+            return parent
+    return None
+
+
+_REPO_ROOT = _ensure_repo_root_on_path()
+
+from shared.llm_backends import (  # noqa: E402
+    exceptions as shared_llm_exceptions,
+)
 
 
 class DeepReviewError(Exception):
@@ -35,7 +58,7 @@ class DeepReviewError(Exception):
 
 
 class ConfigError(DeepReviewError):
-    """Raised when review configuration or mode budgets are invalid."""
+    """Invalid review configuration or mode budget."""
 
     def __init__(
         self,
@@ -48,7 +71,7 @@ class ConfigError(DeepReviewError):
 
 
 class ProfileError(DeepReviewError):
-    """Raised when private or example profile loading fails."""
+    """Private or example profile loading failure."""
 
     def __init__(
         self,
@@ -61,7 +84,7 @@ class ProfileError(DeepReviewError):
 
 
 class PersistenceError(DeepReviewError):
-    """Raised when reading or atomically writing run artifacts fails."""
+    """Failure reading or atomically writing run artifacts."""
 
     def __init__(
         self,
@@ -74,7 +97,7 @@ class PersistenceError(DeepReviewError):
 
 
 class IngestError(DeepReviewError):
-    """Raised when manuscript ingestion or parsing fails."""
+    """Manuscript ingestion or parsing failure."""
 
     def __init__(
         self,
@@ -87,7 +110,7 @@ class IngestError(DeepReviewError):
 
 
 class SegmentationError(DeepReviewError):
-    """Raised when PAT segment planning cannot satisfy coverage invariants."""
+    """Failure satisfying PAT segment coverage invariants."""
 
     def __init__(
         self,
@@ -100,7 +123,7 @@ class SegmentationError(DeepReviewError):
 
 
 class VisualRenderError(DeepReviewError):
-    """Raised when visual extraction or rendering encounters a hard error."""
+    """Hard failure during visual extraction or page rendering."""
 
     def __init__(
         self,
@@ -113,7 +136,7 @@ class VisualRenderError(DeepReviewError):
 
 
 class CodeAuditError(DeepReviewError):
-    """Raised when companion-code auditing fails on invalid inputs."""
+    """Invalid companion-code audit inputs or execution failure."""
 
     def __init__(
         self,
@@ -125,54 +148,91 @@ class CodeAuditError(DeepReviewError):
         super().__init__(message, code="code_audit_error", details=details)
 
 
-class LLMBackendError(DeepReviewError):
-    """Raised when a nested CLI or HTTP LLM backend call fails."""
+# Re-exported shared LLM backend exceptions so callers and tests catching
+# either deep_review_engine.exceptions.* or shared.llm_backends.exceptions.*
+# observe identical exception types.
+LLMBackendError = shared_llm_exceptions.LLMBackendError
+BackendConfigError = shared_llm_exceptions.BackendConfigError
+BackendDiscoveryError = shared_llm_exceptions.BackendDiscoveryError
+BackendExecutionError = shared_llm_exceptions.BackendExecutionError
+BackendAuthError = shared_llm_exceptions.BackendAuthError
+RateLimitError = shared_llm_exceptions.RateLimitError
+BackendQuotaError = shared_llm_exceptions.BackendQuotaError
+
+
+class DeepReviewLLMError(
+    DeepReviewError, shared_llm_exceptions.LLMBackendError
+):
+    """Deep-review wrapper combining DeepReviewError and LLMBackendError."""
 
     def __init__(
         self,
-        message: str,
-        *,
-        backend: str | None = None,
-        retriable: bool = False,
-        details: dict[str, Any] | None = None,
+        source: shared_llm_exceptions.LLMBackendError,
     ) -> None:
-        """Initializes LLMBackendError with backend name and retry hint."""
-        merged = dict(details) if details else {}
-        if backend is not None:
-            merged.setdefault("backend", backend)
-        merged.setdefault("retriable", retriable)
-        super().__init__(message, code="llm_backend_error", details=merged)
-        self.backend = backend
-        self.retriable = retriable
-
-
-class RateLimitError(LLMBackendError):
-    """Raised when an LLM backend signals rate limiting or quota throttling."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        backend: str | None = None,
-        retry_after_seconds: float | None = None,
-        details: dict[str, Any] | None = None,
-    ) -> None:
-        """Initializes RateLimitError with optional retry-after seconds."""
-        merged = dict(details) if details else {}
-        if retry_after_seconds is not None:
-            merged["retry_after_seconds"] = retry_after_seconds
-        super().__init__(
-            message,
-            backend=backend,
-            retriable=True,
-            details=merged,
+        """Initializes wrapper preserving the original error attributes."""
+        shared_llm_exceptions.LLMBackendError.__init__(
+            self,
+            str(source),
+            backend=source.backend,
+            code=source.code,
+            retriable=source.retriable,
+            details=dict(source.details),
         )
-        self.code = "rate_limit_error"
-        self.retry_after_seconds = retry_after_seconds
+
+
+class DeepReviewRateLimitError(
+    DeepReviewError, shared_llm_exceptions.BackendQuotaError
+):
+    """Deep-review wrapper combining ``DeepReviewError`` and quota errors."""
+
+    def __init__(
+        self,
+        source: shared_llm_exceptions.RateLimitError,
+    ) -> None:
+        """Initializes wrapper preserving rate-limit attributes."""
+        shared_llm_exceptions.BackendQuotaError.__init__(
+            self,
+            str(source),
+            backend=source.backend,
+            retry_after_seconds=source.retry_after_seconds,
+            details=dict(source.details),
+        )
+        self.code = source.code
+
+
+class DeepReviewAuthError(
+    DeepReviewError, shared_llm_exceptions.BackendAuthError
+):
+    """Deep-review wrapper combining ``DeepReviewError`` and auth errors."""
+
+    def __init__(
+        self,
+        source: shared_llm_exceptions.BackendAuthError,
+    ) -> None:
+        """Initializes wrapper preserving auth error attributes."""
+        shared_llm_exceptions.BackendAuthError.__init__(
+            self,
+            str(source),
+            backend=source.backend,
+            details=dict(source.details),
+        )
+
+
+def wrap_llm_error(
+    error: shared_llm_exceptions.LLMBackendError,
+) -> DeepReviewError:
+    """Wraps a shared ``LLMBackendError`` so ``DeepReviewError`` catches it."""
+    if isinstance(error, DeepReviewError):
+        return error
+    if isinstance(error, shared_llm_exceptions.BackendAuthError):
+        return DeepReviewAuthError(error)
+    if isinstance(error, shared_llm_exceptions.RateLimitError):
+        return DeepReviewRateLimitError(error)
+    return DeepReviewLLMError(error)
 
 
 class CiteBridgeError(DeepReviewError):
-    """Raised when delegating to the cite-check bridge fails."""
+    """Failure delegating to the cite-check bridge."""
 
     def __init__(
         self,
@@ -185,7 +245,7 @@ class CiteBridgeError(DeepReviewError):
 
 
 class LiteratureSearchError(DeepReviewError):
-    """Raised when topical literature search fails."""
+    """Failure during topical literature search."""
 
     def __init__(
         self,
@@ -202,7 +262,7 @@ class LiteratureSearchError(DeepReviewError):
 
 
 class LedgerError(DeepReviewError):
-    """Raised when ledger contract validation or anchor checks fail."""
+    """Failure during ledger contract validation or anchor checks."""
 
     def __init__(
         self,
@@ -215,7 +275,7 @@ class LedgerError(DeepReviewError):
 
 
 class TriageError(DeepReviewError):
-    """Raised when an invalid triage transition or lookup is requested."""
+    """Invalid triage state transition or finding lookup."""
 
     def __init__(
         self,

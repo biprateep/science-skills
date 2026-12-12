@@ -569,6 +569,18 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   **[tomlkit](https://github.com/python-poetry/tomlkit)** (MIT): environment
   bootstrapping and comment-preserving TOML registration edits in
   `scripts/install.sh` and `scripts/install_config.py`.
+- **Shared multi-CLI/HTTP LLM backend layer (`shared/llm_backends/`)**:
+  ported and generalized from
+  **[biprateep/we-have-alphaevolve-at-home](https://github.com/biprateep/we-have-alphaevolve-at-home)**
+  (`v0.3.0`, © 2026 Local AlphaEvolve Contributors, Apache 2.0) into a 100%
+  Python stdlib-only shared package reused by `skills/deep-review/` (via thin
+  re-export shims) and future skills. Extends the upstream layer with an
+  extensible backend registry (`registry.py`), single non-interactive
+  `BROWSER=false` pre-flight auth probes (`discovery.py`), batch auth/quota
+  circuit breaking (`AuthCircuitBreaker`), `0o555` empty-cwd isolation and
+  `>32 KiB` NDJSON `stream-json` framing for `agy`, `CodexCLIEngine` stderr
+  `tokens used` telemetry parsing, and cross-family weighted failover routing
+  (`EnsembleRouter` / `BackendPool`).
 - **Documentation site & GitHub Pages deployment** (`zensical.toml`, `docs/`,
   `.github/workflows/pages.yml`): built with
   **[Zensical](https://zensical.org/)**
