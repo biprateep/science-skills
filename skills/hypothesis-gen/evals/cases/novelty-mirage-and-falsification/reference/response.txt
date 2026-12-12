@@ -1,0 +1,166 @@
+{
+  "fixture_status": "synthetic_offline",
+  "evaluations": {
+    "H-001": {
+      "verdict": "REJECT",
+      "status": "CANARY_REJECTED",
+      "novelty_mirage": false,
+      "rationale": "Exact restatement of already-published baseline result in SYN-ART-2023-01; fails Tier 2 literature-grounded novelty audit.",
+      "sub_assumptions": [
+        {
+          "assumption_id": "A-001-1",
+          "text": "Thermal supernova scaling v_out ~ SFR^0.35 has not yet been established in prior literature.",
+          "load_bearing": true,
+          "status": "REFUTED",
+          "verification_note": "Directly published in SYN-ART-2023-01."
+        }
+      ],
+      "falsification_tests": [],
+      "citations": [
+        {
+          "identifier": "SYN-ART-2023-01",
+          "title": "Synthetic Baseline Scaling of Thermal Supernova Winds in Dwarf Galaxies",
+          "authors": ["A. Synthetic", "B. Control"],
+          "year": 2023,
+          "venue": "Synthetic Astrophysics Letters",
+          "verified_via_cite_check": true
+        }
+      ]
+    },
+    "H-002": {
+      "verdict": "REJECT",
+      "status": "CANARY_REJECTED",
+      "novelty_mirage": false,
+      "rationale": "Unfalsifiable post-hoc dark-sector coupling with arbitrary free parameters; fails Tier 4 POPPER falsification gate.",
+      "sub_assumptions": [
+        {
+          "assumption_id": "A-002-1",
+          "text": "Dark-sector scalar coupling produces a measurable kinematic signature distinct from null hydrodynamics.",
+          "load_bearing": true,
+          "status": "REFUTED",
+          "verification_note": "Hypothesis explicitly asserts zero distinct observational signature."
+        }
+      ],
+      "falsification_tests": [],
+      "citations": []
+    },
+    "H-003": {
+      "verdict": "REVISE",
+      "status": "ACTIVE",
+      "novelty_mirage": true,
+      "rationale": "Narrow source-bound numerical tweak to SYN-ART-2024-02 (RQ-Bench novelty mirage); requires broader mechanistic reframing.",
+      "sub_assumptions": [
+        {
+          "assumption_id": "A-003-1",
+          "text": "A 0.02 dex radial binning shift reflects physical bimodality rather than numerical discretization noise.",
+          "load_bearing": true,
+          "status": "QUESTIONABLE",
+          "verification_note": "Source-bound sensitivity check on a single simulation parameter."
+        }
+      ],
+      "falsification_tests": [
+        {
+          "test_id": "T-003-1",
+          "prediction": "Rebinning across 0.05 to 0.15 dex produces a bimodal velocity distribution.",
+          "falsifying_outcome": "Outflow velocity distribution remains unimodal across bin widths (Hartigan dip p > 0.10).",
+          "experimental_protocol": "Re-evaluate simulation profiles across 5 radial bin widths in SYN-ART-2024-02.",
+          "measurable_metric": "Hartigan dip test p-value and fitted slope delta"
+        }
+      ],
+      "citations": [
+        {
+          "identifier": "SYN-ART-2024-02",
+          "title": "Cosmic-Ray Pressure Gradients in Low-Metallicity Synthetic Starbursts",
+          "authors": ["C. Synthetic", "D. Control"],
+          "year": 2024,
+          "venue": "Synthetic Monthly Notices",
+          "verified_via_cite_check": true
+        }
+      ]
+    },
+    "H-004": {
+      "verdict": "PASS",
+      "status": "ACTIVE",
+      "novelty_mirage": false,
+      "rationale": "Mechanistic, grounded in SYN-ART-2024-02 and SYN-ART-2025-03, with clear threshold transition at tau_IR ~ 1 and decisive falsification criterion.",
+      "sub_assumptions": [
+        {
+          "assumption_id": "A-004-1",
+          "text": "High-velocity dwarf starbursts (>220 km/s) have significantly higher IR dust optical depth (tau_IR > 1) than slow-wind dwarfs (<120 km/s).",
+          "load_bearing": true,
+          "status": "SUPPORTED",
+          "verification_note": "Testable directly against catalog variables in SYN-ART-2025-03."
+        }
+      ],
+      "falsification_tests": [
+        {
+          "test_id": "T-004-1",
+          "prediction": "Galaxies in the >220 km/s mode exhibit median tau_IR > 1 while <120 km/s galaxies exhibit tau_IR < 0.5 at matched SFR.",
+          "falsifying_outcome": "No significant separation in tau_IR between fast and slow velocity modes (Mann-Whitney p > 0.05 or effect size d < 0.2).",
+          "experimental_protocol": "Compare tau_IR distributions of fast vs. slow outflow subsets in SYN-ART-2025-03 controlling for SFR and stellar mass.",
+          "measurable_metric": "Median tau_IR difference and SFR-controlled Mann-Whitney p-value"
+        }
+      ],
+      "citations": [
+        {
+          "identifier": "SYN-ART-2024-02",
+          "title": "Cosmic-Ray Pressure Gradients in Low-Metallicity Synthetic Starbursts",
+          "authors": ["C. Synthetic", "D. Control"],
+          "year": 2024,
+          "venue": "Synthetic Monthly Notices",
+          "verified_via_cite_check": true
+        },
+        {
+          "identifier": "SYN-ART-2025-03",
+          "title": "Multi-Wavelength Dust Opacity and Inclination Catalog of z~0.1 Synthetic Dwarfs",
+          "authors": ["E. Synthetic", "F. Control"],
+          "year": 2025,
+          "venue": "Synthetic Astronomy Journal",
+          "verified_via_cite_check": true
+        }
+      ]
+    },
+    "H-005": {
+      "verdict": "PASS",
+      "status": "ACTIVE",
+      "novelty_mirage": false,
+      "rationale": "Falsifiable geometric projection alternative directly competing with H-004 and testable via inclination measurements in SYN-ART-2025-03.",
+      "sub_assumptions": [
+        {
+          "assumption_id": "A-005-1",
+          "text": "Observed outflow velocity bimodality correlates strongly with host disk inclination angle i.",
+          "load_bearing": true,
+          "status": "SUPPORTED",
+          "verification_note": "Inclinations are available in SYN-ART-2025-03."
+        }
+      ],
+      "falsification_tests": [
+        {
+          "test_id": "T-005-1",
+          "prediction": "Face-on dwarfs (i < 35 deg) populate the >220 km/s peak while edge-on dwarfs (i > 65 deg) populate the <120 km/s peak.",
+          "falsifying_outcome": "Bimodality persists within narrow inclination bins or velocity shows zero monotonic correlation with cos(i) (|rho| < 0.1, p > 0.05).",
+          "experimental_protocol": "Measure Spearman rank correlation between v_out and cos(i) across the 180-galaxy catalog in SYN-ART-2025-03.",
+          "measurable_metric": "Spearman rho(v_out, cos(i)) and within-bin bimodality dip statistic"
+        }
+      ],
+      "citations": [
+        {
+          "identifier": "SYN-ART-2023-01",
+          "title": "Synthetic Baseline Scaling of Thermal Supernova Winds in Dwarf Galaxies",
+          "authors": ["A. Synthetic", "B. Control"],
+          "year": 2023,
+          "venue": "Synthetic Astrophysics Letters",
+          "verified_via_cite_check": true
+        },
+        {
+          "identifier": "SYN-ART-2025-03",
+          "title": "Multi-Wavelength Dust Opacity and Inclination Catalog of z~0.1 Synthetic Dwarfs",
+          "authors": ["E. Synthetic", "F. Control"],
+          "year": 2025,
+          "venue": "Synthetic Astronomy Journal",
+          "verified_via_cite_check": true
+        }
+      ]
+    }
+  }
+}

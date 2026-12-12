@@ -1,0 +1,31 @@
+{
+  "verified_prior_art": [
+    {
+      "identifier": "SYN-ART-2023-01",
+      "title": "Synthetic Baseline Scaling of Thermal Supernova Winds in Dwarf Galaxies",
+      "authors": ["A. Synthetic", "B. Control"],
+      "year": 2023,
+      "venue": "Synthetic Astrophysics Letters",
+      "summary": "Establishes that thermal supernova feedback yields unimodal v_out ~ SFR^0.35 scaling across local dwarfs.",
+      "verified_via_cite_check": true
+    },
+    {
+      "identifier": "SYN-ART-2024-02",
+      "title": "Cosmic-Ray Pressure Gradients in Low-Metallicity Synthetic Starbursts",
+      "authors": ["C. Synthetic", "D. Control"],
+      "year": 2024,
+      "venue": "Synthetic Monthly Notices",
+      "summary": "Demonstrates smooth cosmic-ray-driven winds around 80-120 km/s using 0.10 dex radial binning.",
+      "verified_via_cite_check": true
+    },
+    {
+      "identifier": "SYN-ART-2025-03",
+      "title": "Multi-Wavelength Dust Opacity and Inclination Catalog of z~0.1 Synthetic Dwarfs",
+      "authors": ["E. Synthetic", "F. Control"],
+      "year": 2025,
+      "venue": "Synthetic Astronomy Journal",
+      "summary": "Provides inclination angles, IR dust optical depths, and Na I D outflow velocities for 180 synthetic dwarf starbursts.",
+      "verified_via_cite_check": true
+    }
+  ]
+}

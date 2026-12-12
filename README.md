@@ -13,10 +13,11 @@ This repository contains a collection of AI agent skills tailored for scientific
 ## Agent Compatibility
 
 Every skill here is **harness-agnostic**: a single `SKILL.md` runs on **Claude
-Code**, **OpenAI Codex**, **Google Antigravity** and other harnesses. The three
-that ship an MCP toolbox (`co-scientist`, `cite-check`, `deep-review`) carry a *Harness
-Adapter* — a capability map at the top of the skill that the agent resolves to
-its own tools at runtime, with a CLI fallback that runs the same code. The
+Code**, **OpenAI Codex**, **Google Antigravity** and other harnesses. The four
+that ship an MCP toolbox (`co-scientist`, `cite-check`, `deep-review`,
+`hypothesis-gen`) carry a *Harness Adapter* — a capability map at the top of
+the skill that the agent resolves to its own tools at runtime, with a CLI
+fallback that runs the same code. The
 others (`code-style`, `co-writer`, `jupytext`, `plot-style`, `slides-style`,
 `slides-animated`) need only file access and a shell with Python 3
 (`code-style` runs its checks through [uv](https://docs.astral.sh/uv/);
@@ -71,7 +72,7 @@ The script does five things, and skips whatever this machine does not have:
    | **OpenAI Codex, selected skills** | per-skill symlinks in `~/.agents/skills/<name>` | rerun with the desired selection |
 
 2. **Builds and registers the MCP toolboxes** that selected skills ship (`co-scientist`,
-   `cite-check`, and `deep-review`): one `.venv` per toolbox, then an entry in Claude Code
+   `cite-check`, `deep-review`, and `hypothesis-gen`): one `.venv` per toolbox, then an entry in Claude Code
    (user-scope `~/.claude.json`), OpenAI Codex (`~/.codex/config.toml`) and Antigravity
    (`~/.gemini/config/mcp_config.json`, read by the app, the IDE and the `agy`
    CLI alike). This step needs the network and takes a minute — pass
@@ -92,13 +93,14 @@ The script does five things, and skips whatever this machine does not have:
    `bash skills/cite-check/mcp/setup_mcp.sh --keys`.
 
 4. **Sets up your private profile** (when `co-writer`, `slides-style`,
-   `slides-animated` or `deep-review` is installed). The skills here are general purpose;
+   `slides-animated`, `deep-review`, or `hypothesis-gen` is installed). The skills here are general purpose;
    what is yours lives outside this repository, in one private git
    repository with a folder per skill: `co-writer/` (your voice: a core plus
    one overlay per genre), `slides/` (your name line, email, affiliation,
-   logos, headshots, hero images and template deck) and `deep-review/`
+   logos, headshots, hero images and template deck), `deep-review/`
    (optional named reviewer personas, custom rubrics and saved CLI backend
-   presets). It is cloned or linked
+   presets), and `hypothesis-gen/` (saved multi-CLI routing presets and
+   custom domain adapters). It is cloned or linked
    at `~/.science-skills/profile/` (or `$SCIENCE_SKILLS_PROFILE`), and
    co-writer's `~/.co-writer/profile/` points at it. Interactively, enter a
    local path or private git repo URL (and optional branch), or press Enter
@@ -171,12 +173,12 @@ Antigravity, so start a new session before looking for them (Claude Code also
 picks up skill edits inside a running session). To confirm the install took:
 
 ```sh
-ls -l ~/.claude/skills                                            # one symlink per skill into this repo
-claude mcp list | grep -E 'co-scientist|cite-check|deep-review'   # ✔ Connected
-codex mcp list | grep -E 'co-scientist|cite-check|deep-review'    # enabled
+ls -l ~/.claude/skills                                                           # one symlink per skill into this repo
+claude mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen'   # ✔ Connected
+codex mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen'    # enabled
 ```
 
-In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/deep-review`, `/co-writer`,
+In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/deep-review`, `/hypothesis-gen`, `/co-writer`,
 `/code-style`, `/jupytext`, `/plot-style`, `/slides-style` and `/slides-animated` should appear; in Codex they are
 listed to the agent and can be named in a prompt (`$co-scientist`, …); in
 Antigravity the skills show up in the skills menu.
@@ -358,6 +360,47 @@ job applications:
   recall across all four ablations (with tighter `B2`/`B3` finding-volume
   deduplication queued for v0.2; full tables in
   `skills/deep-review/references/benchmarks.md`).
+
+### Hypothesis-Gen (`skills/hypothesis-gen`)
+Standalone, domain- and harness-independent scientific hypothesis generation,
+falsification-first reflection, proximity clustering, order-invariant
+Bradley-Terry tournament ranking, non-destructive multi-operator evolution,
+and contrastive discriminating experiment design:
+- **Active dual-mode grounding**: runs cutoff-enforced literature retrieval
+  (arXiv, OpenAlex, and domain adapters via **`cite-check`** so zero unverified
+  citations enter cards) alongside optional read-only tabular EDA summaries
+  (`HypoRefine` pattern) for data-driven discovery.
+- **Heterogeneous multi-mode generation**: combines 4 generation modes
+  (`literature_exploration`, `self_play_debate`, `assumption_hops`,
+  `meta_review_expansion`) with 6 generalized brainstorming lenses (`scamper`,
+  `triz`, `morphological`, `six_hats`, `biomimicry`, `reverse_assumptions`),
+  explicit Inspiration Retrieval, and multi-CLI model-family mixing (`claude`,
+  `codex`, `agy`, HTTP) with a configurable `min_family_floor` diversity quota.
+- **Cross-family 6-tier Reflection funnel & POPPER falsification**: routes
+  candidates to a disjoint model family (`family Y != X`) when >= 2 families
+  are active, decomposing load-bearing `sub_assumptions[]`, gating every
+  surviving hypothesis on decisive Popperian `falsification_tests[]`, and
+  rejecting already-published, unfalsifiable, and narrow source-bound
+  "novelty mirage" candidates.
+- **Proximity graph & order-invariant Bradley-Terry tournament**: builds a
+  deterministic TF-IDF/cosine (+ semantic override) proximity graph flagging
+  near-duplicates (`>= 0.82`) and tracking Shannon diversity entropy, schedules
+  proximity-weighted mandatory `A/B` + `B/A` side-swapped scientific debates,
+  and fits global order-invariant **Bradley-Terry MLE** (Hunter MM algorithm)
+  with 95% bootstrap confidence intervals and Elo display parity.
+- **Non-destructive evolution, Meta-Review & Contrastive Discrimination**:
+  applies 6 lineage-preserving operators (`grounding_enhancement`,
+  `coherence_feasibility_repair`, `inspiration`, `combination`,
+  `simplification`, `out_of_the_box`), propagates recurring Meta-Review flaws
+  into subsequent rounds, and designs **Contrastive Discriminating
+  Experiments** separating top competing hypotheses.
+- **Modular `co-scientist` handoff & public benchmark harness**: ships a
+  13-tool dual-mode **MCP Toolbox** (`skills/hypothesis-gen/mcp/`), private
+  profile preset overrides (`$SCIENCE_SKILLS_PROFILE/hypothesis-gen/`),
+  versioned `hypothesis_handoff.json` (`schema_version: "1.0.0"`) export for
+  downstream `co-scientist` Phase 2/3 composition, offline CI starter evals,
+  and a checkpointed `B0`–`B3-ensemble` public benchmark harness
+  (`skills/hypothesis-gen/evals/benchmarks/`).
 
 ### Co-Writer (`skills/co-writer`)
 Writes and rewrites prose in the author's own voice — from rough notes, an
@@ -837,6 +880,154 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   **[SymPy](https://www.sympy.org/)** (BSD-3-Clause),
   **[PyYAML](https://pyyaml.org/)** (MIT), and
   **[tomlkit](https://github.com/python-poetry/tomlkit)** (MIT).
+
+### Hypothesis-Gen (`skills/hypothesis-gen`)
+
+- **Google AI Co-Scientist** — J. Gottweis, W.-H. Weng, A. Daryin, T. Tu et al.
+  (2026), *"Accelerating scientific discovery with Co-Scientist"*, *Nature*
+  655(8122), 487–496,
+  [doi:10.1038/s41586-026-10644-y](https://doi.org/10.1038/s41586-026-10644-y)
+  (preprint [arXiv:2502.18864](https://arxiv.org/abs/2502.18864)): primary
+  architectural inspiration for the Research Plan Config, Adaptive Supervisor,
+  multi-mode Generation, 6-tier Reflection funnel, Proximity graph,
+  non-destructive Evolution operators, and Meta-Review feedback propagation
+  (**design inspiration only; no proprietary Google code copied**; adapted to
+  be domain-independent, pluggable-tool, and Bradley-Terry ranked).
+- **HypoGeniC, HypoRefine & HypoBench** — Y. Zhou, H. Liu, T. Srivastava,
+  H. Mei & C. Tan (2024), *"Hypothesis Generation with Large Language Models"*,
+  [arXiv:2404.04326](https://arxiv.org/abs/2404.04326); H. Liu, Y. Zhou, M. Li,
+  C. Yuan & C. Tan (2025), *"Literature Meets Data: A Synergistic Approach to
+  Hypothesis Generation"*,
+  [arXiv:2410.17309](https://arxiv.org/abs/2410.17309); and H. Liu, S. Huang,
+  J. Hu, Y. Zhou & C. Tan (2025), *"HypoBench: Towards Systematic and
+  Principled Benchmarking for Hypothesis Generation"*,
+  [arXiv:2504.11524](https://arxiv.org/abs/2504.11524)
+  ([ChicagoHAI/hypothesis-generation](https://github.com/ChicagoHAI/hypothesis-generation),
+  **MIT**): informed dual Literature + Data (`data_driven`) grounding and
+  counterexample-driven refinement, and serves as a permissive core benchmark
+  target (`HDR`, held-out utility).
+- **Literature-graph & inspiration-decomposition frameworks**:
+  - **ResearchAgent** — J. Baek, S. K. Jauhar, S. Cucerzan & S. J. Hwang (2025),
+    *"ResearchAgent: Iterative Research Idea Generation over Scientific
+    Literature with Large Language Models"*, *NAACL-HLT 2025* (pp. 6709–6738),
+    [arXiv:2404.07738](https://arxiv.org/abs/2404.07738)
+    ([JinheonBaek/ResearchAgent](https://github.com/JinheonBaek/ResearchAgent)):
+    informed citation-graph traversal and entity-bridging literature
+    exploration.
+  - **SciMON** — Q. Wang, D. Downey, H. Ji & T. Hope (2024), *"SciMON:
+    Scientific Inspiration Machines Optimized for Novelty"*, *ACL 2024*,
+    [doi:10.18653/v1/2024.acl-long.18](https://doi.org/10.18653/v1/2024.acl-long.18)
+    ([arXiv:2305.14259](https://arxiv.org/abs/2305.14259)), and **MOOSE-Chem** —
+    Z. Yang, W. Liu, B. Gao, T. Xie, Y. Li, W. Ouyang, S. Poria, E. Cambria &
+    D. Zhou (2025), *"MOOSE-Chem: Large Language Models for Rediscovering Unseen
+    Chemistry Scientific Hypotheses"*, *ICLR 2025*,
+    [arXiv:2410.07076](https://arxiv.org/abs/2410.07076): motivated explicit
+    Inspiration Retrieval separated from hypothesis composition and evolutionary
+    recombination.
+  - **EvoNarrator** — X. Le, P. Qian, Y. Zhai, X. Zhang, Q. Liu, F. Dawei &
+    B. Ding (2026), *"EvoNarrator: Modeling Scientific Evolution for Feasible
+    Hypothesis Generation"*, *ACL 2026* (pp. 11846–11865),
+    [doi:10.18653/v1/2026.acl-long.544](https://doi.org/10.18653/v1/2026.acl-long.544):
+    informed Problem–Method–Limitation–Future-Work evolutionary trajectory
+    grounding in Generation.
+  - **HypoEvolve** — J. Liu, M. Hu, J. Chen, J. Kong, P. Jagannatha et al.
+    (2026), *"HypoEvolve: Genetic Algorithms Enable Multi-Agent LLMs to Discover
+    Scientific Hypotheses"*,
+    [arXiv:2609.15938](https://arxiv.org/abs/2609.15938): informed explicit
+    generational population lineage tracking and diversity-floor accounting.
+- **Falsification, contrastive discrimination & Bayesian surprise**:
+  - **POPPER** — K. Huang, Y. Jin, R. Li, M. Y. Li, E. Candès & J. Leskovec
+    (2025), *"Automated Hypothesis Validation with Agentic Sequential
+    Falsifications"*, *ICML 2025* (*PMLR* 267),
+    [arXiv:2502.09858](https://arxiv.org/abs/2502.09858)
+    ([snap-stanford/POPPER](https://github.com/snap-stanford/POPPER), CC BY 4.0
+    paper): motivated falsification-first Tier 4 Reflection and mandatory
+    `falsification_tests[]` with explicit falsifying outcomes.
+  - **Contrastive Discovery** (2026), *"Contrastive Discovery: Open-Ended
+    Scientific Discovery over Competing Explanations"*,
+    [arXiv:2611.14514](https://arxiv.org/abs/2611.14514) (CC BY-NC-SA 4.0
+    paper): conceptual inspiration for **Contrastive Discriminating
+    Experiments** separating competing explanations (`H_a` vs. `H_b`) rather
+    than pointwise scoring alone (**concept only; no code copied**).
+  - **AutoDiscovery** — D. Agarwal, B. P. Majumder, R. Adamson, M. Chakravorty
+    et al. (2025), *"AutoDiscovery: Open-ended Scientific Discovery via Bayesian
+    Surprise"*, *NeurIPS 2025*,
+    [arXiv:2507.00310](https://arxiv.org/abs/2507.00310) (CC BY 4.0): informed
+    Bayesian surprise epistemic value framing in `data_driven` discovery mode.
+- **Order-invariant pairwise ranking (Bradley-Terry MLE)**:
+  - R. A. Bradley & M. E. Terry (1952), *"Rank Analysis of Incomplete Block
+    Designs: I. The Method of Paired Comparisons"*, *Biometrika* 39(3/4),
+    324–345, [doi:10.2307/2334029](https://doi.org/10.2307/2334029), and
+    D. R. Hunter (2004), *"MM algorithms for generalized Bradley-Terry models"*,
+    *The Annals of Statistics* 32(1), 384–406,
+    [doi:10.1214/aos/1079120141](https://doi.org/10.1214/aos/1079120141): exact
+    mathematical formulation of `fit_bradley_terry` and `fit_bradley_terry_reference`.
+  - Y. Zhang, H. Zhang, W. Ji, T. Hua, N. Haber et al. (2025), *"From
+    Replication to Redesign: Exploring Pairwise Comparisons for LLM-Based Peer
+    Review"*, *NeurIPS 2025*,
+    [arXiv:2506.11343](https://arxiv.org/abs/2506.11343): empirical motivation
+    for global Bradley-Terry ranking over sparse pairwise judgments instead of
+    path-dependent sequential Elo.
+- **Empirical failure-mode studies & public benchmarks**
+  (`skills/hypothesis-gen/evals/benchmarks/`):
+  - **DiscoveryBench** — B. P. Majumder, H. Surana, D. Agarwal, B. D. Mishra
+    et al. (2025), *"DiscoveryBench: Towards Data-Driven Discovery with Large
+    Language Models"*, *ICLR 2025*,
+    [arXiv:2407.01725](https://arxiv.org/abs/2407.01725)
+    ([allenai/discoverybench](https://github.com/allenai/discoverybench),
+    **ODC-BY**): permissive core data-driven benchmark (`HMS` faceted matching).
+  - **LiveIdeaBench** — K. Ruan et al. (2025/2026), *"LiveIdeaBench: Evaluating
+    LLMs' Divergent Thinking Capabilities for Scientific Idea Generation with
+    Minimal Context"*, *Nature Communications*,
+    [arXiv:2412.17596](https://arxiv.org/abs/2412.17596)
+    ([x66ccff/liveideabench](https://github.com/x66ccff/liveideabench), HF
+    `6cf/liveideabench-DLC-250127`): permissive divergent-ideation benchmark and
+    empirical motivation for multi-family ensemble generation across the
+    Originality–Feasibility Pareto frontier.
+  - **ResearchBench** — Y. Liu, Z. Yang, J. Ni, B. Gao, Y. Li, S. Tang &
+    D. Zhou (2026), *"ResearchBench: Benchmarking LLMs in Scientific Discovery
+    via Inspiration-Based Task Decomposition"*, *Findings of ACL 2026*,
+    [arXiv:2503.21248](https://arxiv.org/abs/2503.21248) (code
+    [ankitala/ResearchBench](https://github.com/ankitala/ResearchBench) **MIT**;
+    dataset HF [ankilok/ResearchBench](https://huggingface.co/datasets/ankilok/ResearchBench)
+    **CC-BY-NC-4.0**, gated): opt-in non-commercial benchmark target guarded by
+    `--allow-noncommercial` (**never bundled into MIT `science-skills`**).
+  - **MechHypoBench** — X. Xie, Q. Long, M. Xiao, W. Ju, Y. Zhou, H. Zhu &
+    X. Wang (2026), *"From Scientific Observations to Mechanisms: Benchmarking
+    Hypothesis Generation by AI Scientists"*,
+    [arXiv:2610.05197](https://arxiv.org/abs/2610.05197): opt-in mechanistic
+    data-driven benchmark target (`MCA`, guarded by `--allow-noncommercial`).
+  - **RQ-Bench** — S. Sinhahajari, N. Majumder & S. Poria (2026), *"On the
+    Limits of LLM-as-Judge for Scientific Novelty Assessment"*,
+    [arXiv:2606.12071](https://arxiv.org/abs/2606.12071) (HF
+    `declare-lab/rq-bench`): documented the LLM-judge "novelty mirage" and
+    narrow/source-bound RQ bias, motivating retrieved prior-art grounding,
+    cross-family judge guards, synthetic novelty-mirage canaries, and opt-in
+    calibration benchmarking (`--allow-noncommercial`).
+  - **AgentIdeaBench** — Y. Mo, T. Zheng, Y. Gao, R. Wang et al. (2026),
+    *"AgentIdeaBench: Benchmarking Scientific Ideation in the Agent Era"*,
+    [arXiv:2609.07611](https://arxiv.org/abs/2609.07611)
+    ([HKUST-KnowComp/AgentIdeaBench](https://github.com/HKUST-KnowComp/AgentIdeaBench),
+    CC BY 4.0): empirical evidence that active literature exploration scales
+    ~2× faster than static prompting.
+  - **Ideation-execution & diversity studies** — C. Si, D. Yang & T. Hashimoto
+    (2024), *"Can LLMs Generate Novel Research Ideas? A Large-Scale Human Study
+    with 100+ NLP Researchers"*,
+    [arXiv:2409.04109](https://arxiv.org/abs/2409.04109); C. Si, T. Hashimoto &
+    D. Yang (2025), *"The Ideation-Execution Gap: Execution Outcomes of
+    LLM-Generated versus Human Research Ideas"*,
+    [arXiv:2506.20803](https://arxiv.org/abs/2506.20803); and T. Xu et al.
+    (2026), *"Idea2Story: An Automated Pipeline for Transforming Research
+    Concepts into Complete Scientific Narratives"*,
+    [arXiv:2601.20833](https://arxiv.org/abs/2601.20833): motivated deep
+    sub-assumption audits, skeptical feasibility critique, and active proximity
+    diversity controls.
+- **Internal repository lineage**: reuses `shared/llm_backends/` (adapted from
+  [biprateep/we-have-alphaevolve-at-home](https://github.com/biprateep/we-have-alphaevolve-at-home)
+  `v0.3.0`, Apache 2.0), generalizes brainstorming strategy lenses from
+  `skills/co-scientist/references/strategies/`, delegates citation verification
+  to `skills/cite-check/`, and mirrors `skills/deep-review/`'s dual-mode
+  MCP/CLI and benchmark harness conventions.
 
 ### Co-Writer (`skills/co-writer`)
 
