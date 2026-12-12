@@ -27,6 +27,9 @@ Parses each script's AST and reports, per line:
                          current axes
   WARN   tight-layout    plt.tight_layout() (breaks figure-level colorbars;
                          bbox is tight anyway)
+  WARN   axis-label      axis label breaks the house convention (start with a
+                         capitalized word; units in [], acronyms in (), or
+                         [acronym;unit] when both are present)
 
 Exit status is 1 if any ERROR was found (or any WARN with --strict), else 0.
 Only the standard library is used, so it runs anywhere Python 3.9+ does.
@@ -84,6 +87,83 @@ PYPLOT_STATE = {
     "xticks",
     "yticks",
 }
+AXIS_LABEL_FUNCS = {
+    "set_xlabel": "xlabel",
+    "set_ylabel": "ylabel",
+    "set_zlabel": "zlabel",
+    "xlabel": "xlabel",
+    "ylabel": "ylabel",
+    "set_label": "label",
+}
+_MATH_SPAN = re.compile(r"\$[^$]*\$")
+_PAREN_GROUP = re.compile(r"\(([^()]+)\)")
+_BRACKET_GROUP = re.compile(r"\[([^\[\]]+)\]")
+_UNIT_TOKEN_SPLIT = re.compile(r"[\s/*·⋅]+")
+_EXPONENT_SUFFIX = re.compile(r"(?:\^\{?[+-]?\d+\}?|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)$")
+_NUMERIC_TOKEN = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+_UNIT_TOKENS = frozenset(
+    {
+        "s",
+        "ms",
+        "us",
+        "μs",
+        "ns",
+        "min",
+        "hr",
+        "day",
+        "days",
+        "yr",
+        "Myr",
+        "Gyr",
+        "m",
+        "cm",
+        "mm",
+        "um",
+        "μm",
+        "nm",
+        "km",
+        "Å",
+        "AA",
+        "au",
+        "AU",
+        "pc",
+        "kpc",
+        "Mpc",
+        "Gpc",
+        "deg",
+        "rad",
+        "sr",
+        "arcsec",
+        "arcmin",
+        "mas",
+        "mag",
+        "kg",
+        "Hz",
+        "kHz",
+        "MHz",
+        "GHz",
+        "THz",
+        "eV",
+        "keV",
+        "MeV",
+        "GeV",
+        "TeV",
+        "erg",
+        "Jy",
+        "mJy",
+        "uJy",
+        "μJy",
+        "dex",
+        "%",
+        "mG",
+        "uG",
+        "μG",
+        "mV",
+        "Pa",
+        "bar",
+        "mol",
+    }
+)
 PALETTE_MODULES = {"seaborn", "cmocean", "colorcet", "palettable", "cmasher"}
 PALETTE_CALLS = {
     "set_palette",
@@ -168,6 +248,16 @@ def _literal_str(node: ast.AST) -> str | None:
             if isinstance(value, ast.Constant) and isinstance(value.value, str)
         )
     return None
+
+
+def _looks_like_unit(text: str) -> bool:
+    """Returns True when every non-numeric token is a recognized unit."""
+    tokens = [
+        _EXPONENT_SUFFIX.sub("", tok)
+        for tok in _UNIT_TOKEN_SPLIT.split(text.strip())
+        if tok and not _NUMERIC_TOKEN.fullmatch(tok)
+    ]
+    return bool(tokens) and all(tok in _UNIT_TOKENS for tok in tokens)
 
 
 class Checker(ast.NodeVisitor):
@@ -310,6 +400,7 @@ class Checker(ast.NodeVisitor):
             self.check_colors(call)
         self._check_layout_calls(call, name, tail)
         self._check_fontsize(call)
+        self._check_axis_labels(call, name, tail)
         self.generic_visit(call)
 
     def _check_palette_call(self, call: ast.Call, name: str, tail: str) -> None:
@@ -409,6 +500,76 @@ class Checker(ast.NodeVisitor):
                 f"fontsize={fontsize_value}: use SMALL_SIZE / NORMAL_SIZE /"
                 " BIG_SIZE",
             )
+
+    def _check_axis_labels(
+        self, call: ast.Call, name: str, tail: str
+    ) -> None:
+        """Extracts literal axis/colorbar label strings and checks them."""
+        targets: list[ast.expr] = []
+        if tail in AXIS_LABEL_FUNCS:
+            if tail == "set_label":
+                receiver = name.rsplit(".", 1)[0].lower() if "." in name else ""
+                if "cbar" not in receiver and "colorbar" not in receiver:
+                    return
+            arg = (
+                call.args[0]
+                if call.args
+                else _kw(call, AXIS_LABEL_FUNCS[tail])
+            )
+            if arg is not None:
+                targets.append(arg)
+        elif tail == "set":
+            for key in ("xlabel", "ylabel", "zlabel"):
+                arg = _kw(call, key)
+                if arg is not None:
+                    targets.append(arg)
+        elif tail == "side_colorbar" and name in (
+            "side_colorbar",
+            "plotstyle.side_colorbar",
+            "ps.side_colorbar",
+        ):
+            arg = _kw(call, "label")
+            if arg is None and len(call.args) >= 3:
+                arg = call.args[2]
+            if arg is not None:
+                targets.append(arg)
+        for target in targets:
+            literal = _literal_str(target)
+            if literal is not None:
+                self.check_axis_label(call, literal)
+
+    def check_axis_label(self, node: ast.expr | ast.stmt, label: str) -> None:
+        """Warns when an axis label breaks the house convention."""
+        stripped = label.strip()
+        if not stripped:
+            return
+        if stripped[0].islower():
+            self.warn(
+                node,
+                "axis-label",
+                f"label {label!r}: start axis labels with a capitalized word",
+            )
+        plain = _MATH_SPAN.sub("", stripped)
+        has_parens = _PAREN_GROUP.search(plain) is not None
+        has_brackets = _BRACKET_GROUP.search(plain) is not None
+        if has_parens and has_brackets:
+            self.warn(
+                node,
+                "axis-label",
+                f"label {label!r}: combine acronym and unit as [acronym;unit]"
+                " instead of separate () and []",
+            )
+            return
+        if has_parens:
+            for match in _PAREN_GROUP.finditer(plain):
+                if _looks_like_unit(match.group(1)):
+                    self.warn(
+                        node,
+                        "axis-label",
+                        f"label {label!r}: units go in [unit], not (unit);"
+                        " parentheses are for acronyms",
+                    )
+                    break
 
     # -- individual checks ---------------------------------------------------
     def check_figsize(self, node: ast.expr) -> None:

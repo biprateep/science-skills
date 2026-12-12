@@ -14,7 +14,7 @@ description: >-
   figure, publication quality, or journal column width.
 license: MIT
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # Publication Plot Style
@@ -276,9 +276,15 @@ contours drops to `alpha=0.2`.
 `ax.plot(x, x, "k--")`. A fitted or median level uses the same dashes in the
 series color at `lw=1`.
 
-**Labels** — units in **square** brackets (`"Exposure Time [min]"`), Title
-Case for worded labels, raw strings for math (`r"$i$-magnitude"`). Panel
-titles at `fontsize=BIG_SIZE`; everything else inherits from the preamble.
+**Labels** — always start axis labels with a **capitalized word** (e.g.,
+`"Exposure Time [min]"`, `"Counts"`). Put **units** in square brackets
+(`"Exposure Time [min]"`), **acronyms** in parentheses
+(`"Signal-to-Noise Ratio (SNR)"`), and when a label carries **both**, combine
+them inside square brackets separated by a semicolon: `[acronym;unit]` (e.g.,
+`"Full Width at Half Maximum [FWHM;arcsec]"`,
+`r"Star Formation Rate [SFR;M$_\odot$ yr$^{-1}$]"`). Use raw strings for math
+(`r"$i$-magnitude"`). Panel titles at `fontsize=BIG_SIZE`; everything else
+inherits from the preamble.
 
 **Output** —
 <HARD-RULE>
@@ -317,7 +323,9 @@ Two checks, both cheap, both enforced by code rather than by re-reading:
    parses the file and reports invented figure sizes, vector output,
    `savefig` without the tight-bbox/dpi arguments, boxed legends,
    hand-picked colours, third-party palettes, numeric font sizes,
-   pyplot-state calls and `tight_layout`. Nonzero exit means a rule was broken; `--strict` also
+   pyplot-state calls, `tight_layout`, and axis-label convention issues
+   (lowercase start, units in `()`, or separate `()` and `[]` instead of
+   `[acronym;unit]`). Nonzero exit means a rule was broken; `--strict` also
    fails on warnings. Run it on every plotting script before presenting it.
    If the user explicitly requests vector output or a custom palette, pass
    `--allow-vector` or `--allow-palette` respectively. These narrow exceptions
@@ -381,7 +389,12 @@ Stop and fix if you catch any of these:
   which grows the saved bounding box around everything.
 - **`plt.title()` / `plt.xlabel()` on the pyplot state machine** — address
   axes explicitly: `ax.set_xlabel(...)`, `ax[i].set_title(...)`.
-- **Units in parentheses** — `"Exposure Time (min)"`. Square brackets.
+- **Units in parentheses** — `"Exposure Time (min)"`. Units go in square
+  brackets (`[min]`); parentheses are for acronyms (`(SNR)`).
+- **Separate acronym and unit brackets, or lowercase label start** —
+  `"Full Width at Half Maximum (FWHM) [arcsec]"` or `"exposure time [min]"`.
+  Start with a capitalized word and combine acronym + unit as `[acronym;unit]`
+  (`"Full Width at Half Maximum [FWHM;arcsec]"`).
 - **Autoscaled color limits across shared-colorbar panels** — set `vmin` and
   `vmax` explicitly or the panels lie.
 - **Guessed journal widths** — a registry entry that was not measured with
@@ -398,7 +411,7 @@ Stop and fix if you catch any of these:
 - [ ] Palette is matplotlib's default unless the user named one, and a named one is set once via `use_style(palette=…)` / `set_palette`.
 - [ ] Data series colored by `C`-index; `k` only for reference lines.
 - [ ] Legends are `frameon=False`.
-- [ ] Axis labels carry units in square brackets; math in raw strings.
+- [ ] Axis labels start with a capitalized word; units in `[]`, acronyms in `()`, or `[acronym;unit]` when both are present; math in raw strings.
 - [ ] Saved as PNG into `figs/` with `bbox_inches="tight", dpi=300`, then closed with `plt.close(fig)`.
 - [ ] `scripts/check_plot_style.py` exits 0 on the script.
 - [ ] Script actually ran and produced the file.
