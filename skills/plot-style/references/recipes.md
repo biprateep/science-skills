@@ -326,6 +326,11 @@ places text in axes fractions, immune to data rescaling.
 | Magnitude, plain | `"HSC r fiber mag"` |
 | Counts | `"Counts"`, or what is counted: `"Number of redshift failures"` |
 | Derived | `"Spectroscopic Redshift"` |
+| Acronym only | `"Signal-to-Noise Ratio (SNR)"` |
+| Acronym and unit | `"Full Width at Half Maximum [FWHM;arcsec]"`, `r"Star Formation Rate [SFR;M$_\odot$ yr$^{-1}$]"` |
 
-Units go in **square** brackets, never parentheses. Title Case for worded
-labels. Raw strings for anything with `$math$` or a backslash.
+Always start axis labels with a **capitalized word**. Put units in **square**
+brackets (`[unit]`), never parentheses. Put acronyms in **parentheses**
+(`(acronym)`). When a label carries both an acronym and a unit, combine them
+inside square brackets separated by a semicolon: `[acronym;unit]` (never
+`(acronym) [unit]`). Use raw strings for anything with `$math$` or a backslash.

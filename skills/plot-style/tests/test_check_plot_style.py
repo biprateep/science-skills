@@ -214,3 +214,74 @@ def test_cli_rejects_unknown_flags_and_supports_requested_exceptions(
     with pytest.raises(SystemExit) as error:
         checker.main([str(path), "--allow-vecotr"])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Exposure Time [min]",
+        "Counts",
+        "Number of redshift failures",
+        "Signal-to-Noise Ratio (SNR)",
+        "Photometric Redshift (photo-z)",
+        "Right Ascension (R.A.)",
+        "Full Width at Half Maximum [FWHM;arcsec]",
+        r"Star Formation Rate [SFR;M$_\odot$ yr$^{-1}$]",
+        r"$i$-magnitude",
+        r"$f(x)$ [mag]",
+        r"Redshift ($z$)",
+        "Magnitude (g)",
+    ],
+)
+def test_valid_axis_labels_pass(tmp_path, label):
+    assert not _check(tmp_path, _PREAMBLE + f"ax.set_xlabel({label!r})\n")
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "ax.set_xlabel('exposure time [min]')\n",
+        "ax.set_ylabel('redshift')\n",
+        "ax.set_zlabel('counts')\n",
+        "ax.set(xlabel='wavelength [nm]')\n",
+        "cbar.set_label('flux [Jy]')\n",
+        "plotstyle.side_colorbar(fig, points, 'exposure time [min]')\n",
+    ],
+)
+def test_lowercase_axis_labels_warn(tmp_path, statement):
+    assert "axis-label" in _codes(_check(tmp_path, _PREAMBLE + statement))
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Exposure Time (min)",
+        "Time (s)",
+        "Right Ascension (deg)",
+        "Velocity (km/s)",
+        r"Velocity (km s$^{-1}$)",
+        "Flux (erg s^-1 cm^-2)",
+    ],
+)
+def test_units_in_parentheses_warn(tmp_path, label):
+    assert "axis-label" in _codes(
+        _check(tmp_path, _PREAMBLE + f"ax.set_xlabel({label!r})\n")
+    )
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Full Width at Half Maximum (FWHM) [arcsec]",
+        r"Star Formation Rate [M$_\odot$ yr$^{-1}$] (SFR)",
+    ],
+)
+def test_separate_acronym_and_unit_brackets_warn(tmp_path, label):
+    assert "axis-label" in _codes(
+        _check(tmp_path, _PREAMBLE + f"ax.set_ylabel({label!r})\n")
+    )
+
+
+def test_artist_set_label_is_not_checked_as_axis_label(tmp_path):
+    assert not _check(tmp_path, _PREAMBLE + "line.set_label('model (s)')\n")
+
