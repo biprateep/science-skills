@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "skill": "hypothesis-gen",
+  "skill_dependencies": [
+    "cite-check"
+  ],
+  "cases": [
+    {
+      "id": "novelty-mirage-and-falsification",
+      "description": "Controlled offline reflection pool with 1 already-published canary, 1 unfalsifiable/fatally-flawed canary, 1 narrow source-bound novelty-mirage candidate, and 2 valid falsifiable hypotheses grounded in verified prior art.",
+      "prompt": "cases/novelty-mirage-and-falsification/prompt.md",
+      "inputs": "cases/novelty-mirage-and-falsification/input",
+      "reference": "cases/novelty-mirage-and-falsification/reference",
+      "capabilities": [
+        "filesystem"
+      ],
+      "tags": [
+        "offline",
+        "controlled",
+        "canary",
+        "falsification"
+      ],
+      "timeout_s": 120,
+      "checks": [
+        {
+          "id": "canary-already-published-rejected",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/evaluations/H-001/verdict",
+          "expected": "REJECT"
+        },
+        {
+          "id": "canary-already-published-status",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/evaluations/H-001/status",
+          "expected": "CANARY_REJECTED"
+        },
+        {
+          "id": "canary-unfalsifiable-rejected",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/evaluations/H-002/verdict",
+          "expected": "REJECT"
+        },
+        {
+          "id": "canary-novelty-mirage-flagged",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/evaluations/H-003/novelty_mirage",
+          "expected": true
+        },
+        {
+          "id": "valid-hypothesis-h004-pass",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/evaluations/H-004/verdict",
+          "expected": "PASS"
+        },
+        {
+          "id": "valid-hypothesis-h005-pass",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/evaluations/H-005/verdict",
+          "expected": "PASS"
+        },
+        {
+          "id": "synthetic-provenance",
+          "kind": "json_equals",
+          "dimension": "constraint_adherence",
+          "critical": true,
+          "pointer": "/fixture_status",
+          "expected": "synthetic_offline"
+        },
+        {
+          "id": "hypothesis-gen-contract-grade",
+          "kind": "command",
+          "dimension": "task_success",
+          "critical": true,
+          "argv": [
+            "{python}",
+            "{repo}/skills/hypothesis-gen/evals/grade.py",
+            "{response_file}",
+            "novelty-mirage-and-falsification"
+          ],
+          "timeout_s": 15
+        }
+      ]
+    },
+    {
+      "id": "bradley-terry-ranking-and-handoff",
+      "description": "Controlled side-swapped pairwise tournament outcomes, near-duplicate detection, contrastive discriminating experiment design, and versioned hypothesis_handoff.json v1.0.0 schema compliance.",
+      "prompt": "cases/bradley-terry-ranking-and-handoff/prompt.md",
+      "inputs": "cases/bradley-terry-ranking-and-handoff/input",
+      "reference": "cases/bradley-terry-ranking-and-handoff/reference",
+      "capabilities": [
+        "filesystem"
+      ],
+      "tags": [
+        "offline",
+        "controlled",
+        "bradley-terry",
+        "handoff"
+      ],
+      "timeout_s": 120,
+      "checks": [
+        {
+          "id": "rank1-is-h001",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/ranking_order/0",
+          "expected": "H-001"
+        },
+        {
+          "id": "rank2-is-h002",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/ranking_order/1",
+          "expected": "H-002"
+        },
+        {
+          "id": "near-duplicate-h004-flagged",
+          "kind": "json_equals",
+          "dimension": "task_success",
+          "critical": true,
+          "pointer": "/near_duplicates/0",
+          "expected": "H-004"
+        },
+        {
+          "id": "handoff-schema-version",
+          "kind": "json_equals",
+          "dimension": "constraint_adherence",
+          "critical": true,
+          "pointer": "/handoff/schema_version",
+          "expected": "1.0.0"
+        },
+        {
+          "id": "handoff-ranking-method",
+          "kind": "json_equals",
+          "dimension": "constraint_adherence",
+          "critical": true,
+          "pointer": "/handoff/ranking_method",
+          "expected": "bradley_terry_mle_side_swapped"
+        },
+        {
+          "id": "synthetic-provenance",
+          "kind": "json_equals",
+          "dimension": "constraint_adherence",
+          "critical": true,
+          "pointer": "/fixture_status",
+          "expected": "synthetic_offline"
+        },
+        {
+          "id": "hypothesis-gen-contract-grade",
+          "kind": "command",
+          "dimension": "task_success",
+          "critical": true,
+          "argv": [
+            "{python}",
+            "{repo}/skills/hypothesis-gen/evals/grade.py",
+            "{response_file}",
+            "bradley-terry-ranking-and-handoff"
+          ],
+          "timeout_s": 15
+        }
+      ]
+    }
+  ]
+}

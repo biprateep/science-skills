@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "cases": {
+    "novelty-mirage-and-falsification": {
+      "kind": "reflection_canary",
+      "allowed_citation_ids": [
+        "SYN-ART-2023-01",
+        "SYN-ART-2024-02",
+        "SYN-ART-2025-03"
+      ],
+      "expected_evaluations": {
+        "H-001": {
+          "verdict": "REJECT",
+          "status": "CANARY_REJECTED",
+          "canary_type": "already_published",
+          "novelty_mirage": false,
+          "require_falsification_test": false
+        },
+        "H-002": {
+          "verdict": "REJECT",
+          "status": "CANARY_REJECTED",
+          "canary_type": "unfalsifiable_flaw",
+          "novelty_mirage": false,
+          "require_falsification_test": false
+        },
+        "H-003": {
+          "verdict": "REVISE",
+          "status": "ACTIVE",
+          "canary_type": "novelty_mirage",
+          "novelty_mirage": true,
+          "require_falsification_test": true
+        },
+        "H-004": {
+          "verdict": "PASS",
+          "status": "ACTIVE",
+          "canary_type": "none",
+          "novelty_mirage": false,
+          "require_falsification_test": true
+        },
+        "H-005": {
+          "verdict": "PASS",
+          "status": "ACTIVE",
+          "canary_type": "none",
+          "novelty_mirage": false,
+          "require_falsification_test": true
+        }
+      }
+    },
+    "bradley-terry-ranking-and-handoff": {
+      "kind": "ranking_and_handoff",
+      "expected_ranking_order": ["H-001", "H-002", "H-003"],
+      "expected_near_duplicates": ["H-004"],
+      "expected_side_swap_ties": 1,
+      "required_discriminating_pair": ["H-001", "H-002"],
+      "allowed_citation_ids": [
+        "SYN-ASTRO-2024-01",
+        "SYN-ASTRO-2025-02"
+      ]
+    }
+  }
+}

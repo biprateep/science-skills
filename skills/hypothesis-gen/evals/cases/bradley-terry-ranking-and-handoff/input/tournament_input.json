@@ -1,0 +1,71 @@
+{
+  "run_id": "syn-bt-handoff-01",
+  "research_goal": "Identify the dominant mechanism causing radial metallicity-gradient flattening in synthetic disk galaxies at z ~ 2.",
+  "domain_adapter": "astro_physics",
+  "cutoff_date": "2026-01-01",
+  "hypotheses": [
+    {
+      "hypothesis_id": "H-001",
+      "title": "Cold-stream radial gas inflow dilutes central metallicity at z ~ 2",
+      "statement": "High-redshift cold filamentary gas streams penetrate to the inner disk and dilute central oxygen abundance, flattening the radial metallicity gradient.",
+      "mechanism": "Low-metallicity circumgalactic streams lose angular momentum via violent disk instabilities and mix directly into the inner 2 kpc (SYN-ASTRO-2024-01).",
+      "generator_backend": "claude",
+      "generator_family": "anthropic",
+      "cluster_id": "C-001"
+    },
+    {
+      "hypothesis_id": "H-002",
+      "title": "Galactic fountain metal-enriched outflows redistribute metals to outer disks",
+      "statement": "Supernova-driven galactic fountains eject metal-rich central gas and redeposit it at large radii (5-10 kpc), flattening the radial gradient without central dilution.",
+      "mechanism": "Buoyant metal-loaded superbubbles break out of the inner disk and rain back onto the outer disk on ~200 Myr timescales (SYN-ASTRO-2025-02).",
+      "generator_backend": "codex",
+      "generator_family": "openai",
+      "cluster_id": "C-002"
+    },
+    {
+      "hypothesis_id": "H-003",
+      "title": "Bar-driven stellar radial migration flattens gas-phase metallicity gradients",
+      "statement": "Secular bar resonances drive radial migration that flattens gas-phase oxygen gradients in z ~ 2 disks.",
+      "mechanism": "Corotation scattering mixes stellar populations, weakly coupling to cold gas metallicity over >1 Gyr.",
+      "generator_backend": "agy",
+      "generator_family": "google",
+      "cluster_id": "C-003"
+    },
+    {
+      "hypothesis_id": "H-004",
+      "title": "Cold filamentary inflow dilutes inner disk metallicity at z ~ 2",
+      "statement": "Cold filamentary gas streams penetrate into the inner disk and dilute central oxygen abundance, flattening radial metallicity gradients.",
+      "mechanism": "Near-duplicate restatement of H-001 (cosine similarity 0.91 with H-001).",
+      "generator_backend": "claude",
+      "generator_family": "anthropic",
+      "cluster_id": "C-001",
+      "similarity_to_H001": 0.91
+    }
+  ],
+  "side_swapped_matches": [
+    {"pair": ["H-001", "H-002"], "forward_winner": "H-001", "swapped_winner": "H-001", "judge_family": "google"},
+    {"pair": ["H-001", "H-002"], "forward_winner": "H-001", "swapped_winner": "H-002", "judge_family": "google"},
+    {"pair": ["H-001", "H-003"], "forward_winner": "H-001", "swapped_winner": "H-001", "judge_family": "openai"},
+    {"pair": ["H-001", "H-003"], "forward_winner": "H-001", "swapped_winner": "H-001", "judge_family": "openai"},
+    {"pair": ["H-002", "H-003"], "forward_winner": "H-002", "swapped_winner": "H-002", "judge_family": "anthropic"},
+    {"pair": ["H-002", "H-003"], "forward_winner": "H-002", "swapped_winner": "H-002", "judge_family": "anthropic"}
+  ],
+  "verified_citations": [
+    {
+      "identifier": "SYN-ASTRO-2024-01",
+      "title": "Synthetic Cold-Flow Accretion and Disk Mixing at Redshift Two",
+      "authors": ["G. Synthetic", "H. Control"],
+      "year": 2024,
+      "venue": "Synthetic Astrophysical Journal",
+      "verified_via_cite_check": true
+    },
+    {
+      "identifier": "SYN-ASTRO-2025-02",
+      "title": "Metal-Enriched Galactic Fountains in Synthetic High-Redshift Disks",
+      "authors": ["I. Synthetic", "J. Control"],
+      "year": 2025,
+      "venue": "Synthetic Astronomy & Astrophysics",
+      "verified_via_cite_check": true
+    }
+  ]
+}
