@@ -13,11 +13,11 @@ This repository contains a collection of AI agent skills tailored for scientific
 ## Agent Compatibility
 
 Every skill here is **harness-agnostic**: a single `SKILL.md` runs on **Claude
-Code**, **OpenAI Codex**, **Google Antigravity** and other harnesses. The four
+Code**, **OpenAI Codex**, **Google Antigravity** and other harnesses. The five
 that ship an MCP toolbox (`co-scientist`, `cite-check`, `deep-review`,
-`hypothesis-gen`) carry a *Harness Adapter* — a capability map at the top of
-the skill that the agent resolves to its own tools at runtime, with a CLI
-fallback that runs the same code. The
+`hypothesis-gen`, `skill-update`) carry a *Harness Adapter* — a capability map
+at the top of the skill that the agent resolves to its own tools at runtime,
+with a CLI fallback that runs the same code. The
 others (`code-style`, `co-writer`, `jupytext`, `plot-style`, `slides-style`,
 `slides-animated`) need only file access and a shell with Python 3
 (`code-style` runs its checks through [uv](https://docs.astral.sh/uv/);
@@ -72,11 +72,16 @@ The script does five things, and skips whatever this machine does not have:
    | **OpenAI Codex, selected skills** | per-skill symlinks in `~/.agents/skills/<name>` | rerun with the desired selection |
 
 2. **Builds and registers the MCP toolboxes** that selected skills ship (`co-scientist`,
-   `cite-check`, `deep-review`, and `hypothesis-gen`): one `.venv` per toolbox, then an entry in Claude Code
+   `cite-check`, `deep-review`, `hypothesis-gen`, and `skill-update`): one `.venv` per toolbox, then an entry in Claude Code
    (user-scope `~/.claude.json`), OpenAI Codex (`~/.codex/config.toml`) and Antigravity
    (`~/.gemini/config/mcp_config.json`, read by the app, the IDE and the `agy`
-   CLI alike). This step needs the network and takes a minute — pass
-   `--skip-mcp` to leave it out, or run
+   CLI alike). When `skill-update` is among the selected skills, the installer
+   also idempotently registers this `science-skills` clone in
+   `~/.science-skills/maintenance/workspaces.json` (or
+   `$SCIENCE_SKILLS_MAINTENANCE_HOME/workspaces.json`) while keeping all
+   external project repositories strictly opt-in; uninstall never deletes
+   private maintenance state. This step needs the network and takes a minute —
+   pass `--skip-mcp` to leave it out, or run
    `bash skills/co-scientist/mcp/setup_mcp.sh` on its own later.
 
 3. **Asks for registry API keys** that a toolbox can use (cite-check: a NASA
@@ -126,8 +131,8 @@ never touches unrelated skills, MCP servers or config entries, and understands
 `--skill NAME`, `--profile PATH|URL`, `--profile-branch BRANCH`,
 `--dry-run`, `--skip-mcp`, `--skip-keys` and `--help`. Set `CLAUDE_CONFIG_DIR`,
 `GEMINI_CONFIG_DIR`, `CODEX_HOME`, `AGENTS_SKILLS_DIR`, `CO_WRITER_HOME`,
-`CO_WRITER_PROFILE_DIR` or `SCIENCE_SKILLS_PROFILE` to target a non-default
-install location.
+`CO_WRITER_PROFILE_DIR`, `SCIENCE_SKILLS_PROFILE`, or
+`SCIENCE_SKILLS_MAINTENANCE_HOME` to target a non-default install location.
 
 To undo all of it — symlinks, config entries, MCP registrations and the
 toolbox venvs — run the matching uninstaller, which takes the same flags
@@ -173,12 +178,12 @@ Antigravity, so start a new session before looking for them (Claude Code also
 picks up skill edits inside a running session). To confirm the install took:
 
 ```sh
-ls -l ~/.claude/skills                                                           # one symlink per skill into this repo
-claude mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen'   # ✔ Connected
-codex mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen'    # enabled
+ls -l ~/.claude/skills                                                                         # one symlink per skill into this repo
+claude mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen|skill-update'    # ✔ Connected
+codex mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen|skill-update'     # enabled
 ```
 
-In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/deep-review`, `/hypothesis-gen`, `/co-writer`,
+In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/deep-review`, `/hypothesis-gen`, `/skill-update`, `/co-writer`,
 `/code-style`, `/jupytext`, `/plot-style`, `/slides-style` and `/slides-animated` should appear; in Codex they are
 listed to the agent and can be named in a prompt (`$co-scientist`, …); in
 Antigravity the skills show up in the skills menu.
@@ -401,6 +406,53 @@ and contrastive discriminating experiment design:
   downstream `co-scientist` Phase 2/3 composition, offline CI starter evals,
   and a checkpointed `B0`–`B3-ensemble` public benchmark harness
   (`skills/hypothesis-gen/evals/benchmarks/`).
+
+### Skill-Update (`skills/skill-update`)
+On-demand, evidence-driven maintenance and recursive self-improvement for every
+current and future skill, MCP toolbox, installer, and repository script in
+`science-skills`:
+- **Zero hardcoded skill lists & declarative contracts**: discovers targets
+  dynamically via `skills/*/SKILL.md` plus optional
+  `skills/<name>/maintenance.json` contracts (for example
+  `skills/co-writer/maintenance.json` declares `$CO_WRITER_HOME` and
+  `$SCIENCE_SKILLS_PROFILE/co-writer` as read-only external boundaries and
+  `cowriter.py status --brief` as its read-only health probe).
+- **On-demand intake with user scoping & private store**: supports
+  `--skill <name>` (including self-updates via `--skill skill-update`),
+  `--group <s1,s2,...>`, and `--all`, alongside user-supplied
+  `--context-file`, `--chat-log`, `--context-text`, and `--example` inputs.
+  Raw transcripts, signals, `Rejected`/`SensitiveToFiles` ledgers,
+  `regression_pool/`, and `meta_eval/` archives live privately under
+  `~/.science-skills/maintenance/` (`$SCIENCE_SKILLS_MAINTENANCE_HOME`), with
+  the `science-skills` clone auto-registered in `workspaces.json` and external
+  project repos strictly opt-in.
+- **Contamination-filtered Stage 1 harvesting & 0% egress leak gate**:
+  collects from user context, Claude JSONL, dynamically discovered Codex
+  sessions, WAL-safe read-only Antigravity SQLite (`?mode=ro` without
+  `immutable=1`), `.eval-runs/`, `git log`, and `status_cmd` with deterministic
+  priority attribution, `_opaque_writes`/`agent_spans`/`RunnerExit`/self-session
+  guards, and single-pass `redaction_rules.toml` egress scrubbing enforcing
+  zero `FORBIDDEN_LEAK_PATTERNS` hits.
+- **Stage 2–3 Hybrid Proposer Router in isolated `git worktree` sandboxes**:
+  classifies signals across 7 defect classes inside `<EVIDENCE_BOUNDARY>`
+  isolation (`TRUE` vs. `STOCHASTIC`; `ROUTE_PRIVATE`, `REJECT`, `KEEP_BASE`
+  decoy safety), routes deterministic code/MCP bugs to single scoped
+  `Capability` patching (Arm 2), reserves `Harness^2` `INV`/`DOM` + `k=1`
+  contrastive probing (Arm 3) for `Steering` prose (blocking `.py` edits),
+  uses one shared group packet for coupled `--group` updates, and gates simple
+  v1 deterministic evolutionary search behind declared scorable evaluators +
+  mandatory Phase 7 anti-reward-hacking diff audits.
+- **Stage 4a/4b verification, Pilot 4 budgets & Mode A promotion**: runs
+  offline `evaluation`/`pytest`/`check_code_style.py`/worktree-safe
+  `verify_mcp.sh` checks, enforces non-increasing `SKILL.md` (`<= 350` lines
+  for new skills) and `references/` (`<= 400` L/file, `<= 2,000` L/skill)
+  budgets, protects a Tier-0 Frozen Kernel + 6-packet Meta-Replay gate on
+  self-updates, runs a **Stage 4b Cross-Model Adversarial Breaker Gate**
+  (`breaker_family != patcher_family`, max 2 repair cycles, append-only
+  `test_reg_*.py` graduation, 2-model consensus or Mode A triage on `DISPUTED`
+  blocks), and requires explicit human Mode A approval (`adopt | test | hold |
+  reject`) before merging to `main` via a 14-tool dual-mode **MCP Toolbox**
+  (`skills/skill-update/mcp/`) and CLI (`skills/skill-update/scripts/skill_update.py`).
 
 ### Co-Writer (`skills/co-writer`)
 Writes and rewrites prose in the author's own voice — from rough notes, an
@@ -1028,6 +1080,101 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   `skills/co-scientist/references/strategies/`, delegates citation verification
   to `skills/cite-check/`, and mirrors `skills/deep-review/`'s dual-mode
   MCP/CLI and benchmark harness conventions.
+
+### Skill-Update (`skills/skill-update`)
+
+- **Google Dream-RSI** — T. Zheng, X. Wu, Z. Zhang, Z. He, C. Zhang,
+  B. Coleman et al. (2026), *"Dream-RSI: Recursive Self-Improvement through
+  Evolving Worlds"*, [arXiv:2609.14858](https://arxiv.org/abs/2609.14858);
+  **[google-research/dream-rsi](https://github.com/google-research/dream-rsi)**
+  (commit `8ec35bd2`, Apache 2.0) and
+  **[zhengkid/Dream-RSI](https://github.com/zhengkid/Dream-RSI)** (commit
+  `b92bc1ea`): adapted all-history replay accumulation (Table 2: `1.90` vs.
+  `1.59` current-round-only), incumbent competition, and separating environment
+  (`compile_env`) failures from repairable bugs into `regression_pool/`
+  ("dreaming"); **no upstream code copied**. **Evaluated and rejected:** global
+  directional prompt injection (`GUIDANCE=1`, empirically harmful in Sec. 5.1)
+  and fixed `W × R` discovery grids (`TraceEnv`/`plan_grid`). **Excluded
+  upstream benchmarks:** `SimpleTES` (GNU AGPL-3.0 copyleft, excluded even by
+  Dream-RSI) and `KernelBench` (MIT, GPU-only).
+- **Google `Harness^2`** — R. Xu, Y. Chen, Z. CuiZhu, B. D. Mishra, Y. Ming,
+  H. Yu, R. Han, C.-Y. Lee & T. Pfister (2026), *"Harness^2: Recursive Agent
+  Harnessing for an Open World"*,
+  [arXiv:2610.14224](https://arxiv.org/abs/2610.14224) (CC BY 4.0);
+  **[google-research/harness2](https://github.com/google-research/harness2)**
+  (commit `68688175`, Apache 2.0): adopted two-level recursion separation,
+  `context/` + `EVIDENCE_BOUNDARY` prompt-injection isolation, short-path
+  rollout sandbox isolation (`PR #112`), `RunnerExit` non-zero/`SIGKILL`
+  annotations (`PR #122`), `SCRUB_ENV` credential scrubbing (`PR #37`), and
+  `inputs_fingerprint` invalidation (`PR #76`); adapted `INV`/`DOM` + `k=1`
+  contrastive probing for `Steering` prose, `Experience Reflector`
+  (`helped | hurt | no observed effect | confounded` + `NO_ENTRY`), C1–C8
+  script offload, and `harness2/demo.py` planted-defect smoke patterns;
+  **no upstream code copied**. **Evaluated and rejected:** `4k`-rollout `k>1`
+  scaling. **Excluded upstream benchmarks:** `WorkBuddy-Bench` (custom Tencent
+  license with EU territorial restriction + Docker office/web domain),
+  `JobBench`, and `Harvey LAB`.
+- **Microsoft AutoSaddler** — S. Park, W. Kim, R. Tan, J. Zhang, W.-S. Han,
+  P. Gao, C. Park, Y. Yao, R. Fu, E. Nallipogu, Q. Lin, S. Rajmohan & D. Zhang
+  (2026), *"AutoSaddler: Automatic Harness Optimization with Durable Updates
+  from Agent Execution Traces"*, *NeurIPS 2026*,
+  [arXiv:2608.23041](https://arxiv.org/abs/2608.23041);
+  **[microsoft/AutoSaddler](https://github.com/microsoft/AutoSaddler)**
+  (`v0.2.0`, commit `bb0217ae`, MIT; V1 adapted from
+  **[gepa-ai/gepa](https://github.com/gepa-ai/gepa)**, MIT): adapted
+  `Capability` vs. `Steering` patch phase locks (blocking `.py` edits during
+  steering repairs), causal failure-trace debugging, `TRUE` vs. `STOCHASTIC`
+  reflection, `SensitiveToFiles` fragility tracking, isolated git worktrees +
+  append-only `EvoDAG` `events.jsonl` lineage, and anti-cheating diff
+  verification (`MetaAREVerifier`); **no upstream code copied**. **Evaluated
+  and rejected:** `max_rollouts=30000` batch scale. **Excluded upstream
+  benchmarks:** `GAIA2` and `SWE-Bench Pro` (runner unreleased); `Terminal-Bench
+  2.0` (MIT split manifests) retained as an external sanity-check reference
+  only.
+- **[tigerless-labs/autoharness](https://github.com/tigerless-labs/autoharness)**
+  (commit `9e75f564`, `.claude-plugin/plugin.json` `v0.6.0` / git tag `v0.2.5`,
+  MIT): adapted the propose-only reflector + deterministic promoter boundary,
+  single-pass `redaction_rules.toml` egress sanitization, read-only owner
+  deduplication, `absorbed_into` umbrella folding for size budgets,
+  `last_run.json` anti-silence reporting, and observational
+  `use`/`view`/`patch`/`reused_gen` adherence telemetry; **no upstream code
+  copied**. **Evaluated and rejected:** Claude-only `hooks.json`/`claude -p`
+  coupling, strict `25`-line `SKILL.md` cap, and low-`use` auto-eviction.
+  *(Disambiguation: distinct from Google DeepMind's unrelated game
+  action-filtering paper **AutoHarness** — X. Lou, M. Lázaro-Gredilla,
+  A. Dedieu, C. Wendelken, W. Lehrach & K. P. Murphy (2026), *"AutoHarness:
+  improving LLM agents by automatically synthesizing a code harness"*,
+  [arXiv:2603.03329](https://arxiv.org/abs/2603.03329), cited for
+  disambiguation only.)*
+- **Local AlphaEvolve & evolutionary coding foundations** (Issue #63):
+  **[biprateep/we-have-alphaevolve-at-home](https://github.com/biprateep/we-have-alphaevolve-at-home)**
+  (`v0.3.0`, commit `c04fd825`, Apache 2.0), building on **AlphaEvolve** —
+  A. Novikov, N. Vũ, M. Eisenberger, E. Dupont, P.-S. Huang et al. (2025),
+  *"AlphaEvolve: A coding agent for scientific and algorithmic discovery"*,
+  [arXiv:2506.13131](https://arxiv.org/abs/2506.13131)
+  ([google-deepmind/alphaevolve](https://github.com/google-deepmind/alphaevolve))
+  — and **ERA** — E. Aygün, A. Belyaeva, G. Comanici, M. Coram et al. (2026),
+  *"An AI system to help scientists write expert-level empirical software"*,
+  *Nature* 654(8120), 909–916,
+  [doi:10.1038/s41586-026-10658-6](https://doi.org/10.1038/s41586-026-10658-6)
+  ([google-research/era](https://github.com/google-research/era)): informed the
+  admission-gated simple v1 deterministic evolutionary optimizer adapter
+  (`evolution_adapter.py`) and mandatory **Phase 7** line-by-line
+  anti-reward-hacking diff audit (`benchmarks/` retained as optional CPU
+  adapter validation reference).
+- **HAL / CORE-Bench (motivation & external reference only)** — S. Kapoor,
+  B. Stroebl, P. Kirgis, N. Nadgir, Z. S. Siegel et al. (2025), *"Holistic
+  Agent Leaderboard: The Missing Infrastructure for AI Agent Evaluation"*,
+  [arXiv:2510.11977](https://arxiv.org/abs/2510.11977): cited for empirical
+  harness-sensitivity motivation (`tigerless-labs/autoharness`); not a repo
+  dependency.
+- **Internal repository lineage**: reuses `shared/llm_backends/` for
+  cross-family multi-CLI/HTTP execution (`BROWSER=false`, `AuthCircuitBreaker`,
+  `0o555` empty-cwd `agy` isolation, ephemeral `CODEX_HOME`) and adapts
+  `skills/co-writer/` (`v1.1.0`, MIT) external-store, cross-harness transcript
+  harvesting, `_opaque_writes`/`agent_spans` contamination guards, and
+  persistent `Rejected` ledger idioms while keeping `$CO_WRITER_HOME` strictly
+  owned by `co-writer` via `skills/co-writer/maintenance.json`.
 
 ### Co-Writer (`skills/co-writer`)
 
