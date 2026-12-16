@@ -761,6 +761,61 @@ def harvest_antigravity_sqlite(
     return signals
 
 
+_EVAL_IGNORED_DIRS: frozenset[str] = frozenset(
+    {"input", "reference", "workspace", "trials"}
+)
+
+
+def _is_eval_fixture_path(
+    json_path: pathlib.Path, eval_dir: pathlib.Path
+) -> bool:
+    """Returns True when ``json_path`` lives inside trial fixture dirs."""
+    try:
+        rel_parts = json_path.relative_to(eval_dir).parts[:-1]
+    except ValueError:
+        return False
+    return any(part in _EVAL_IGNORED_DIRS for part in rel_parts)
+
+
+def _emit_eval_failure_signal(
+    *,
+    repo_root: pathlib.Path,
+    json_path: pathlib.Path,
+    entry: Mapping[str, Any],
+    default_runner: str,
+    known_skills: Sequence[str],
+    red: redactor.Redactor,
+    stats: dict[str, int],
+    index: int = 0,
+) -> models.SignalRecord:
+    """Builds and redacts one Stage 1 signal for a failing eval result."""
+    skill = str(entry.get("skill") or "")
+    case_id = str(entry.get("case") or entry.get("case_id") or "")
+    text = json.dumps(entry, ensure_ascii=False)
+    t_type, target, rule = attribute_signal(
+        text, known_skills=known_skills, user_target=skill or None
+    )
+    label = f"{skill}/{case_id}" if (skill and case_id) else json_path.name
+    sig = models.SignalRecord(
+        signal_id=_signal_id(
+            ["eval_runs", str(json_path), str(index), target, case_id]
+        ),
+        timestamp=config.utc_now_iso(),
+        source="eval_runs",
+        harness=str(entry.get("runner") or default_runner or "evaluation"),
+        workspace=str(repo_root),
+        target_type="eval" if t_type == "unknown" else t_type,
+        target=target,
+        attribution_rule=rule,
+        severity="error",
+        summary=f"Eval failure in {label}",
+        evidence=text[:2000],
+    )
+    sig, count = _redact_signal(sig, red)
+    stats["redactions_applied"] += count
+    return sig
+
+
 def harvest_eval_runs(
     repo_root: pathlib.Path,
     *,
@@ -768,40 +823,64 @@ def harvest_eval_runs(
     red: redactor.Redactor,
     stats: dict[str, int],
 ) -> list[models.SignalRecord]:
-    """Harvests failing or degraded results from ``.eval-runs/``."""
+    """Harvests failing results from ``.eval-runs/`` reports only.
+
+    Skips copied trial ``input/``, ``reference/``, ``workspace/``, and
+    ``trials/`` fixtures so eval decoys never pollute real signals.
+    """
     eval_dir = repo_root / ".eval-runs"
     if not eval_dir.is_dir():
         return []
     signals: list[models.SignalRecord] = []
     for json_path in sorted(eval_dir.rglob("*.json")):
+        if _is_eval_fixture_path(json_path, eval_dir):
+            continue
         raw = config.read_json(json_path)
         if not isinstance(raw, Mapping):
             continue
-        passed = raw.get("passed")
-        score = raw.get("score")
-        if passed is True and (score is None or float(score) >= 1.0):
+        default_runner = str(raw.get("runner") or "evaluation")
+        results = raw.get("results")
+        if isinstance(results, list):
+            for idx, item in enumerate(results):
+                if not isinstance(item, Mapping):
+                    continue
+                status = str(item.get("status") or "").strip().lower()
+                if status == "pass":
+                    continue
+                if not status and item.get("passed") is True:
+                    continue
+                signals.append(
+                    _emit_eval_failure_signal(
+                        repo_root=repo_root,
+                        json_path=json_path,
+                        entry=item,
+                        default_runner=default_runner,
+                        known_skills=known_skills,
+                        red=red,
+                        stats=stats,
+                        index=idx,
+                    )
+                )
             continue
-        skill = str(raw.get("skill") or "")
-        text = json.dumps(raw, ensure_ascii=False)
-        t_type, target, rule = attribute_signal(
-            text, known_skills=known_skills, user_target=skill or None
+
+        # Direct single-result JSON (outside fixture directories): only emit
+        # when explicitly marked as failed.
+        status = str(raw.get("status") or "").strip().lower()
+        passed = raw.get("passed")
+        is_failed = passed is False or status in ("fail", "failed", "error")
+        if not is_failed:
+            continue
+        signals.append(
+            _emit_eval_failure_signal(
+                repo_root=repo_root,
+                json_path=json_path,
+                entry=raw,
+                default_runner=default_runner,
+                known_skills=known_skills,
+                red=red,
+                stats=stats,
+            )
         )
-        sig = models.SignalRecord(
-            signal_id=_signal_id(["eval_runs", str(json_path), target]),
-            timestamp=config.utc_now_iso(),
-            source="eval_runs",
-            harness=str(raw.get("runner") or "evaluation"),
-            workspace=str(repo_root),
-            target_type="eval" if t_type == "unknown" else t_type,
-            target=target,
-            attribution_rule=rule,
-            severity="error",
-            summary=f"Eval regression or failure in {json_path.name}",
-            evidence=text[:2000],
-        )
-        sig, count = _redact_signal(sig, red)
-        stats["redactions_applied"] += count
-        signals.append(sig)
     return signals
 
 

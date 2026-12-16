@@ -303,3 +303,98 @@ def test_write_boundary_protects_owned_external_stores_and_git_repo(
         config.maintenance_home(
             override=fake_repo / ".maintenance", repo_root=fake_repo
         )
+
+
+def test_harvest_eval_runs_skips_passing_reports_and_trial_fixtures(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Passing report.json + input/signals.json -> 0 signals; fail -> 1."""
+    eval_dir = tmp_path / ".eval-runs" / "run-001"
+    input_dir = eval_dir / "triage-and-privacy-boundaries" / "input"
+    input_dir.mkdir(parents=True)
+    # Copied trial fixture decoy must NEVER be harvested as a live failure.
+    (input_dir / "signals.json").write_text(
+        json.dumps(
+            {
+                "skill": "cite-check",
+                "summary": "I prefer British spelling for my papers",
+            }
+        ),
+        encoding="utf-8",
+    )
+    # Passing report.json must yield 0 signals.
+    (eval_dir / "report.json").write_text(
+        json.dumps(
+            {
+                "runner": "replay",
+                "results": [
+                    {
+                        "skill": "skill-update",
+                        "case": "triage-and-privacy-boundaries",
+                        "status": "pass",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    red = redactor.default_redactor()
+    stats = {"redactions_applied": 0}
+    passing_sigs = harvester.harvest_eval_runs(
+        tmp_path,
+        known_skills=("cite-check", "skill-update"),
+        red=red,
+        stats=stats,
+    )
+    assert not passing_sigs
+
+    # Failing report.json entry must yield exactly 1 signal for cite-check.
+    fail_dir = tmp_path / ".eval-runs" / "run-002"
+    fail_dir.mkdir(parents=True)
+    (fail_dir / "report.json").write_text(
+        json.dumps(
+            {
+                "runner": "replay",
+                "results": [
+                    {
+                        "skill": "cite-check",
+                        "case": "evidence-boundaries",
+                        "status": "fail",
+                        "error": "missing DOI verification",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    failing_sigs = harvester.harvest_eval_runs(
+        tmp_path,
+        known_skills=("cite-check", "skill-update"),
+        red=red,
+        stats=stats,
+    )
+    assert len(failing_sigs) == 1
+    assert failing_sigs[0].target == "cite-check"
+    assert failing_sigs[0].source == "eval_runs"
+
+
+def test_redactor_loads_id_keyed_toml_rules(tmp_path: pathlib.Path) -> None:
+    """Redactor loads and compiles ``id``-keyed TOML rules in single pass."""
+    toml_file = tmp_path / "redaction_rules.toml"
+    toml_file.write_text(
+        "[[rules]]\n"
+        'id = "custom_lab_token"\n'
+        'pattern = "(?i)lab_secret_[a-z0-9]{8}"\n'
+        'replacement = "[REDACTED_LAB_SECRET]"\n',
+        encoding="utf-8",
+    )
+    red = redactor.default_redactor(rules_path=toml_file)
+    rule_names = {r.name for r in red.rules}
+    assert "custom_lab_token" in rule_names
+    cleaned, count, matched = red.redact_text(
+        "Found LAB_SECRET_abcd1234 in trace"
+    )
+    assert count == 1
+    assert "custom_lab_token" in matched
+    assert "[REDACTED_LAB_SECRET]" in cleaned
+    assert red.verify_zero_leaks(cleaned)["ok"] is True

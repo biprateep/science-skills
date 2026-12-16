@@ -132,8 +132,10 @@ def _load_toml_rules(rules_path: pathlib.Path) -> list[RedactionRule]:
     for item in raw_rules:
         if not isinstance(item, Mapping):
             continue
-        name = str(item.get("name") or "").strip()
+        name = str(item.get("name") or item.get("id") or "").strip()
         pattern = str(item.get("pattern") or "").strip()
+        if pattern.startswith("(?i)") and not pattern.startswith("(?i:"):
+            pattern = f"(?i:{pattern[4:]})"
         replacement = str(item.get("replacement") or "[REDACTED]").strip()
         if name and pattern:
             out.append(RedactionRule(name, pattern, replacement))

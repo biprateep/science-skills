@@ -182,11 +182,24 @@ def test_shared_llm_import_zero_deep_review_coupling_and_cli_wrapper(
     tmp_path: pathlib.Path,
 ) -> None:
     """Verifies shared.llm_backends import, 14 tools, & skill_update.py CLI."""
-    # Direct import of shared.llm_backends; zero deep_review_engine dependency.
+    # Direct import of shared.llm_backends; zero deep_review_engine coupling
+    # verified in a fresh subprocess so earlier test suites cannot pollute it.
     shared = llm_adapter.load_shared_llm_backends()
     assert hasattr(shared, "EnsembleRouter")
     assert hasattr(shared, "AuthCircuitBreaker")
-    assert "deep_review_engine" not in sys.modules
+    isolation_code = (
+        f"import sys; sys.path.insert(0, {str(_MCP_DIR)!r}); "
+        "from skill_update_engine import llm_adapter; "
+        "llm_adapter.load_shared_llm_backends(); "
+        "assert 'deep_review_engine' not in sys.modules"
+    )
+    iso = subprocess.run(
+        [sys.executable, "-c", isolation_code],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert iso.returncode == 0, f"stderr={iso.stderr}"
     assert len(api.TOOLS) == 14
 
     maint = tmp_path / "maint"
