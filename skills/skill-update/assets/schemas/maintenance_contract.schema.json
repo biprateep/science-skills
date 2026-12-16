@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/biprateep/science-skills/schemas/skill-update/maintenance_contract.schema.json",
+  "title": "Skill Maintenance Contract",
+  "description": "Optional declarative opt-in contract at skills/<name>/maintenance.json enabling zero-hardcoded runtime discovery by skill-update.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema_version"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "skill": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$",
+      "description": "Optional explicit skill slug matching the parent directory under skills/."
+    },
+    "owned_external_stores": {
+      "type": "array",
+      "description": "External private paths owned exclusively by this skill that skill-update MUST NEVER modify or delete.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "status_cmd": {
+      "type": ["array", "null"],
+      "description": "Optional read-only status command argv (supports {python}, {skill_dir}, {repo} placeholders).",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "test_python_env": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "Optional environment variable name used by verify_mcp.sh to reuse an existing .venv Python inside git worktrees."
+    },
+    "scorable_evaluators": {
+      "type": "array",
+      "description": "Optional deterministic evaluators eligible for admission-gated v1 evolutionary optimization.",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "target_files", "command", "metric", "direction"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "target_files": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "metric": {
+            "type": "string",
+            "minLength": 1
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["maximize", "minimize"]
+          },
+          "timeout_s": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "max_iterations": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  }
+}
