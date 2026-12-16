@@ -165,7 +165,7 @@
           }
         },
         "adjudication": {
-          "type": ["string", "null"]
+          "type": ["string", "object", "null"]
         }
       }
     },

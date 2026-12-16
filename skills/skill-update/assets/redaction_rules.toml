@@ -63,14 +63,14 @@ replacement = "[REDACTED_GOOGLE_KEY]"
 [[rules]]
 id = "bearer_token"
 category = "secret"
-pattern = "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]{16,}"
+pattern = "(?i:Bearer)\\s+[A-Za-z0-9._~+/=-]{16,}"
 replacement = "Bearer [REDACTED_TOKEN]"
 
 [[rules]]
 id = "secret_env_assignment"
 category = "secret"
-pattern = "(?i)\\b((?:API|AUTH|ACCESS|SECRET|PRIVATE|ADS|HF|GITHUB|OPENAI|ANTHROPIC|GEMINI)_[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD))\\s*=\\s*['\\\"]?[^\\s'\\\"]{8,}['\\\"]?"
-replacement = "\\1=[REDACTED_SECRET]"
+pattern = "(?i:\\b(?:API|AUTH|ACCESS|SECRET|PRIVATE|ADS|HF|GITHUB|OPENAI|ANTHROPIC|GEMINI)_[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)\\s*=\\s*['\\\"]?[^\\s'\\\"]{8,}['\\\"]?)"
+replacement = "[REDACTED_ENV_SECRET]"
 
 [[rules]]
 id = "linux_home_path"

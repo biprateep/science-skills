@@ -246,7 +246,7 @@ def test_workspaces_signal_and_proposal_schemas() -> None:
 
 
 def test_redaction_rules_toml_scrubs_all_forbidden_patterns() -> None:
-    """Validates redaction_rules.toml parses cleanly and scrubs leak classes."""
+    """Validates redaction_rules.toml compiles into one single-pass regex."""
     rules_path = SKILL_DIR / "assets" / "redaction_rules.toml"
     with rules_path.open("rb") as handle:
         parsed = tomllib.load(handle)
@@ -254,9 +254,14 @@ def test_redaction_rules_toml_scrubs_all_forbidden_patterns() -> None:
     rules = parsed.get("rules")
     assert isinstance(rules, list) and len(rules) >= 10
 
-    compiled = [
-        (re.compile(rule["pattern"]), rule["replacement"]) for rule in rules
-    ]
+    replacements: dict[str, str] = {}
+    branches: list[str] = []
+    for idx, rule in enumerate(rules):
+        group_name = f"r_{idx}"
+        assert "\\1" not in rule["replacement"]
+        replacements[group_name] = rule["replacement"]
+        branches.append(f"(?P<{group_name}>{rule['pattern']})")
+    combined = re.compile("|".join(branches))
 
     # Build synthetic leak strings dynamically to avoid committing literal
     # leak triggers inside repository test files.
@@ -277,16 +282,21 @@ def test_redaction_rules_toml_scrubs_all_forbidden_patterns() -> None:
             f"{sk_prefix}-ant-api03-abcdef0123456789ABCDEF",
             f"{aws_prefix}0123456789ABCDEF",
             f"{pem_prefix} RSA PRIVATE KEY-----",
+            "Bearer abcdef0123456789ABCDEF",
+            "API_KEY=supersecretvalue123",
             "researcher@example.org",
         ]
     )
-    redacted = sample
-    for pattern, replacement in compiled:
-        redacted = pattern.sub(replacement, redacted)
+    redacted = combined.sub(
+        lambda match: replacements[match.lastgroup or "r_0"],
+        sample,
+    )
 
     score = _load_module("skill_update_eval_score", EVALS_DIR / "score.py")
     assert not score.scan_forbidden_leaks({"text": redacted})
     assert "researcher@example.org" not in redacted
+    assert "supersecretvalue123" not in redacted
+    assert "abcdef0123456789ABCDEF" not in redacted
 
 
 def test_triage_eval_positive_and_negative_controls(

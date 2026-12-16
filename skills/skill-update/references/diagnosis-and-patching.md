@@ -54,9 +54,9 @@ Adapted from `AutoSaddler` (`arXiv:2608.23041`) and `co-writer` (`v1.1.0`):
    - `STOCHASTIC`: Single-occurrence transient flake, rate limit, or
      nondeterministic sampling slip → emit `KEEP_BASE` or `HOLD` (never churn a
      skill on 1-off noise).
-3. **`Rejected` Ledger (`$SCIENCE_SKILLS_MAINTENANCE_HOME/rejected.jsonl`):**
+3. **`Rejected` Ledger (`$SCIENCE_SKILLS_MAINTENANCE_HOME/rejected_ledger.jsonl`):**
    Records every human `reject` ruling with its normalized defect signature and
-   rationale. Stage 2 checks `rejected.jsonl` before proposing and suppresses
+   rationale. Stage 2 checks `rejected_ledger.jsonl` before proposing and suppresses
    re-proposals (`0%` re-proposal invariant verified in Pilot 5a) unless new
    contradicting evidence explicitly overrides the prior rationale.
 4. **`SensitiveToFiles` Ledger (`sensitive_files.json`):** Tracks files where

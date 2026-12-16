@@ -15,7 +15,7 @@ $SCIENCE_SKILLS_MAINTENANCE_HOME/   # default: ~/.science-skills/maintenance/
 ├── workspaces.json                 # Opt-in workspace allowlist (schema_version 1.0.0)
 ├── signals.jsonl                   # Append-only redacted Stage 1 signals
 ├── excluded_session_ids.jsonl      # Self-session IDs excluded to prevent feedback loops
-├── rejected.jsonl                  # Persistent Rejected rulings (anti-oscillation)
+├── rejected_ledger.jsonl           # Persistent Rejected rulings (anti-oscillation)
 ├── sensitive_files.json            # AutoSaddler-style SensitiveToFiles fragility map
 ├── regression_pool/                # Append-only private replay fixtures ("dreaming")
 ├── meta_eval/                      # Frozen (packet, human_ruling) pairs for self-updates

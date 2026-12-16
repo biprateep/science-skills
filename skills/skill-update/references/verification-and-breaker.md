@@ -148,7 +148,7 @@ and BibTeX synthesis contract violations) slip past happy-path unit tests
 | Self-update (`--skill skill-update`) or staged edits to `evals/manifest.json` / pre-existing tests | **Strict Mode A** | **Yes (mandatory + Meta-Replay)** |
 
 `record_ruling` records the human decision in `proposal.json`, appends rejected
-signatures to `rejected.jsonl`, updates `sensitive_files.json`, and archives
+signatures to `rejected_ledger.jsonl`, updates `sensitive_files.json`, and archives
 `(packet, human_ruling)` into `meta_eval/` for future Meta-Replay checks.
 
 ---
