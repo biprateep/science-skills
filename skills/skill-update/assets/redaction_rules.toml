@@ -1,0 +1,97 @@
+# Single-pass egress redaction rules for skill-update Stage 1 harvesting.
+# Design adapted from tigerless-labs/autoharness (MIT, commit 9e75f564) and
+# aligned with docs/tests/test_docs_site.py FORBIDDEN_LEAK_PATTERNS.
+# Every signal, evidence excerpt, and proposal packet MUST achieve 0
+# forbidden_leak_hits before leaving Stage 1 or entering git.
+
+schema_version = "1.0.0"
+
+[[rules]]
+id = "private_key_block"
+category = "secret"
+pattern = "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"
+replacement = "[REDACTED_PRIVATE_KEY]"
+
+[[rules]]
+id = "private_key_header"
+category = "secret"
+pattern = "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+replacement = "[REDACTED_PRIVATE_KEY_HEADER]"
+
+[[rules]]
+id = "github_classic_pat"
+category = "secret"
+pattern = "\\bghp_[A-Za-z0-9]{20,}\\b"
+replacement = "[REDACTED_GITHUB_TOKEN]"
+
+[[rules]]
+id = "github_fine_grained_pat"
+category = "secret"
+pattern = "\\bgithub_pat_[A-Za-z0-9_]{20,}"
+replacement = "[REDACTED_GITHUB_TOKEN]"
+
+[[rules]]
+id = "github_oauth_or_app_token"
+category = "secret"
+pattern = "\\bgh[ousr]_[A-Za-z0-9]{20,}\\b"
+replacement = "[REDACTED_GITHUB_TOKEN]"
+
+[[rules]]
+id = "openai_or_anthropic_key"
+category = "secret"
+pattern = "\\bsk-(?:ant|proj)-[A-Za-z0-9_-]{16,}"
+replacement = "[REDACTED_API_KEY]"
+
+[[rules]]
+id = "generic_sk_api_key"
+category = "secret"
+pattern = "\\bsk-[A-Za-z0-9]{20,}\\b"
+replacement = "[REDACTED_API_KEY]"
+
+[[rules]]
+id = "aws_access_key"
+category = "secret"
+pattern = "\\bAKIA[0-9A-Z]{16}\\b"
+replacement = "[REDACTED_AWS_KEY]"
+
+[[rules]]
+id = "google_api_key"
+category = "secret"
+pattern = "\\bAIza[0-9A-Za-z_-]{35}\\b"
+replacement = "[REDACTED_GOOGLE_KEY]"
+
+[[rules]]
+id = "bearer_token"
+category = "secret"
+pattern = "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]{16,}"
+replacement = "Bearer [REDACTED_TOKEN]"
+
+[[rules]]
+id = "secret_env_assignment"
+category = "secret"
+pattern = "(?i)\\b((?:API|AUTH|ACCESS|SECRET|PRIVATE|ADS|HF|GITHUB|OPENAI|ANTHROPIC|GEMINI)_[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD))\\s*=\\s*['\\\"]?[^\\s'\\\"]{8,}['\\\"]?"
+replacement = "\\1=[REDACTED_SECRET]"
+
+[[rules]]
+id = "linux_home_path"
+category = "home_path"
+pattern = "/home/[A-Za-z0-9._-]+/"
+replacement = "<HOME>/"
+
+[[rules]]
+id = "macos_home_path"
+category = "home_path"
+pattern = "/Users/[A-Za-z0-9._-]+/"
+replacement = "<HOME>/"
+
+[[rules]]
+id = "windows_home_path"
+category = "home_path"
+pattern = "C:\\\\Users\\\\[^\\\\\\s]+\\\\"
+replacement = "<HOME>\\\\"
+
+[[rules]]
+id = "email_address"
+category = "pii"
+pattern = "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b"
+replacement = "[REDACTED_EMAIL]"

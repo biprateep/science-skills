@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/biprateep/science-skills/schemas/skill-update/workspaces.schema.json",
+  "title": "Skill-Update Workspaces Allowlist",
+  "description": "Opt-in workspace allowlist stored privately at ${SCIENCE_SKILLS_MAINTENANCE_HOME:-$HOME/.science-skills/maintenance}/workspaces.json.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema_version", "workspaces"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "workspaces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["path", "name", "role", "source", "added_at", "enabled"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Resolved absolute filesystem path to the allowlisted repository or workspace."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Human-readable workspace label or basename."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["science-skills-repo", "project"],
+            "description": "Distinguishes the auto-registered science-skills clone from opt-in external project workspaces."
+          },
+          "source": {
+            "type": "string",
+            "enum": ["installer", "cli", "mcp", "manual"]
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "minLength": 10
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}
