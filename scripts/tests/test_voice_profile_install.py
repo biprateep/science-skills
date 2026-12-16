@@ -13,6 +13,7 @@ ISOLATED_VARIABLES = (
     "CO_WRITER_HOME",
     "CO_WRITER_PROFILE_DIR",
     "SCIENCE_SKILLS_PROFILE",
+    "SCIENCE_SKILLS_MAINTENANCE_HOME",
 )
 
 
@@ -28,6 +29,7 @@ def _isolated_env(tmp_path: pathlib.Path) -> dict[str, str]:
     env.update(
         {
             "SCIENCE_SKILLS_PROFILE": str(tmp_path / "science-skills-profile"),
+            "SCIENCE_SKILLS_MAINTENANCE_HOME": str(tmp_path / "maintenance"),
             "CLAUDE_CONFIG_DIR": str(tmp_path / "claude"),
             "GEMINI_CONFIG_DIR": str(tmp_path / "gemini"),
             "CODEX_HOME": str(tmp_path / "codex"),
