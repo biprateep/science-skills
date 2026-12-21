@@ -822,6 +822,40 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
     and [plk/biblatex examples](https://github.com/plk/biblatex/blob/dev/bibtex/bib/biblatex/biblatex-examples.bib):
     entry-type rules, alternative fields, and macro/inheritance semantics for
     `lint_bib` (`references/bibliography-lint.md`).
+  - **Open-access full-text APIs & standards** (`references/registries.md`,
+    `references/schemas/`):
+    **[PMC Open Access Subset / S3](https://pmc.ncbi.nlm.nih.gov/tools/openftlist/)**
+    and **[NCBI PMC ID Converter API](https://pmc.ncbi.nlm.nih.gov/tools/id-converter-api/)**
+    (JATS XML full text), **[Unpaywall REST API](https://unpaywall.org/products/api)**,
+    **[OpenAlex Content API](https://docs.openalex.org/)**,
+    **[JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12)**
+    (output schemas in `references/schemas/`), and **ISO 4 / ISSN LTWA**
+    (venue abbreviation matching).
+- **Public benchmark datasets & evaluation references**
+  (`skills/cite-check/benchmarks/README.md`; downloaded on demand into
+  gitignored `/.benchmark-cache/`, never bundled into `science-skills`):
+  - **HALLMARK v1.2** — [rpatrik96/hallmark](https://github.com/rpatrik96/hallmark)
+    ([arXiv:2607.18360](https://arxiv.org/abs/2607.18360), MIT): Track A primary
+    reference-existence and bibliographic-integrity benchmark.
+  - **CiteAudit** — [shiiiikw/CiteAudit](https://github.com/shiiiikw/CiteAudit)
+    ([arXiv:2602.23452](https://arxiv.org/abs/2602.23452)): Track A raw
+    citation-string parsing and verification benchmark.
+  - **PaperAudit-Bench** — [TU2021/PaperAudit](https://github.com/TU2021/PaperAudit)
+    ([arXiv:2601.19916](https://arxiv.org/abs/2601.19916), CC-BY-NC-SA-4.0):
+    optional local-shard Track A/B adapter (`paperaudit_local`; never bundled).
+  - **RefChecker** — [markrussinovich/refchecker](https://github.com/markrussinovich/refchecker)
+    ([arXiv:2607.00738](https://arxiv.org/abs/2607.00738), MIT): informs the
+    Conservative Existence operating point and optional JSON comparator adapter.
+  - **SciFact** — [allenai/scifact](https://github.com/allenai/scifact)
+    ([arXiv:2004.14974](https://arxiv.org/abs/2004.14974), CC BY-NC 2.0 claims /
+    ODC-By 1.0 corpus) and **SciFact-Open** —
+    [dwadden/scifact-open](https://github.com/dwadden/scifact-open)
+    ([arXiv:2210.13777](https://arxiv.org/abs/2210.13777)): Track B retrieval,
+    coordinate-tag grounding, and claim-support entailment benchmarks.
+  - **HealthVer** — [sarrouti/healthver](https://github.com/sarrouti/healthver)
+    & [dwadden/healthver_entailment](https://github.com/dwadden/healthver_entailment)
+    ([arXiv:2109.10599](https://arxiv.org/abs/2109.10599)): Track B health-claim
+    entailment benchmark.
 - **Core Python dependencies**: **[HTTPX](https://www.python-httpx.org/)**
   (BSD-3-Clause; client lifecycle, resource limits, and proxy/TLS settings in
   `references/acquisition-efficiency.md`), **[pypdf](https://pypdf.readthedocs.io/)**

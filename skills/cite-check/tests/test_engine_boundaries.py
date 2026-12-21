@@ -50,59 +50,60 @@ MODULES = (
     "admin",
 )
 
-# Captured before extraction using actual MCP1 and MCP2 tool registration;
-# both SDKs generated exactly the same complete input schemas.
+# Captured across MCP 1.x and MCP 2.4+ after stripping cosmetic JSON Schema
+# ``title`` annotations (which MCP 2.4+ omits on parameters and root models);
+# all structural wire-contract fields are identical across both SDK generations.
 SCHEMA_DIGESTS = {
     "audit": (
-        "f2a4afc982b9c53f53c5c6ccc5de8c0f307ed0b448cf8e31c71a1f84435e52a4"
+        "e4d1567ae7fb8ac2de2ed4971a2c306d28afa20e321c20c3f9094e4118a33ea9"
     ),
     "bib_add": (
-        "d8c1e3d26659e4a32e17da0f05435c4a838bee03c9edc62c8ab3f5f4c0475f04"
+        "1dffe2c8067cd3a6ceae199b8dceecae0c4cc1010fe68d9d994fb2c5f2bdfba6"
     ),
     "correction_report": (
-        "ec62d2e9049712941fec9ed7dea3a6e28dff67963421fa4ff4fa95462d1a302c"
+        "73fe8de1ef48c392186b327df99741ccd92c40748473cb2d1c31611485a2cc31"
     ),
     "extract_cites": (
-        "d2bf4fcec67706cdf9560dda72e224d09853634a9a20a6d036ee88e94696723b"
+        "33ccf7359920d1918b12801e410a5c752eef198d136edb137f36cf5a1f7ff401"
     ),
     "fetch_bibtex": (
-        "56d96f6d0d71b91c26565a9f9bc2bd757b8713527307d20f089c08d45d0cbad4"
+        "c1437311613d225a720d7a1158a9e2d8759f0c3bd31afd48489eb7d6c97086d7"
     ),
     "fetch_text": (
-        "7844b96522ef5487d3e8e4df98923674b6b97843e5aaf29e953e87d9948c75a0"
+        "3dc0e79291f4a74a21879ad58a29e3d0400f248446f194c9ad0e471977a4bbf3"
     ),
     "find_passages": (
-        "92944b6e7068cb06edda7ec9169f97b368010371ad74720fb53c9f5a3d0c5332"
+        "67503590f0ec0b7f9b0b57c4d0eb0d078ab05f19a8a270b80bef0249f7023f68"
     ),
     "ledger_read": (
-        "bdb30ed576ff2a09f57bc8c97db9a81e00c1999816af2d656f0d1f765a1e177b"
+        "1ecd9d37b3a423e3641dc4f5df79ce1cfc053a9b06913160ba894e4e99e94991"
     ),
     "lint_bib": (
-        "cee2d94850028c981ca8109916872c59927b326f4bcf33246503090837837b4f"
+        "d024ed4af3db2dabb5fbf8ecb2985288c4eb8764ac274631cad11cd6f3d3c70d"
     ),
     "ping": (
-        "a08e3ed81ab89920d7ec41146f410550a78f65b43ca540b5c9e9c046e996a66a"
+        "efddc7bd8bbcef73a14eb1ace1ffdaec81e518ef1e13c1e9271d0b8acb694a49"
     ),
     "record_support": (
-        "59a5cf2ab84d1b082451d59cd2a0e3f7a082e3682d1e7f3c449fc1cc91cdd8da"
+        "2cb3733d76e04862398574812c1df2eaab73fc0c0b2605b5997f1e484c4a5f27"
     ),
     "register_claims": (
-        "1d21707c0a2d3cdc685ef5e435a7d7b9cbdbb50199911fe6fae01e3c482e7342"
+        "71860b3218ebc86661b19e6f7f745204b6e071b181389532f31ae54efc248bbc"
     ),
     "register_input": (
-        "d0f5bd8f518e46c508270aecf90ebbb4f08472713e918237ca5aa3f051bef437"
+        "aff471e8604387a4cb6f6773908001573e4604236d205c8b5941ad51023af95d"
     ),
     "resolve_citation": (
-        "765189ac1665fda6859b70a18f9bd19b87a068d2869813c4296ddc2e4d7f3cad"
+        "f56364f64ec52ef279a5e5aaf18c6a373691f176a07606a53375b03c5a38159b"
     ),
     "search_citation": (
-        "a181966b349af67230efddd977017d73a71f2d7681210c1c35c4803cda133973"
+        "66db6e3b1cf4f6f10760aad8a1225d352bdc196ada9afc6c5209f55e461ec08c"
     ),
     "verification_job": (
-        "5df8c4edd3a5efbb9c2d6167894756d7ed60cd6024f48be5c8a365045bd611da"
+        "48547d6aaee0d2317b56d90c3a37dcbf473612ed9648fb354979a05770ed12a9"
     ),
     "verify_bib": (
-        "0fcd444869ec743b5fac108064bcb8cfdf6c071dccc8ca671669263326c9e1a8"
+        "a5605f3da5cb8afd69585083148269069ef0d52b35304bc0004fad5156da5eed"
     ),
 }
 
@@ -262,10 +263,32 @@ class EngineBoundariesTest(unittest.TestCase):
                 for tool in await app.list_tools()
             }
 
+        def _strip_schema_titles(node: Any) -> Any:
+            if isinstance(node, list):
+                return [_strip_schema_titles(item) for item in node]
+            if not isinstance(node, dict):
+                return node
+            cleaned: dict[str, Any] = {}
+            for key, value in node.items():
+                if key == "title" and isinstance(value, str):
+                    continue
+                if key in ("properties", "$defs") and isinstance(value, dict):
+                    cleaned[key] = {
+                        prop_name: _strip_schema_titles(prop_schema)
+                        for prop_name, prop_schema in value.items()
+                    }
+                else:
+                    cleaned[key] = _strip_schema_titles(value)
+            return cleaned
+
         actual = asyncio.run(schemas())
         self.assertEqual(set(actual), set(SCHEMA_DIGESTS))
         for name, schema in actual.items():
-            encoded = json.dumps(schema, sort_keys=True, separators=(",", ":"))
+            encoded = json.dumps(
+                _strip_schema_titles(schema),
+                sort_keys=True,
+                separators=(",", ":"),
+            )
             self.assertEqual(
                 hashlib.sha256(encoded.encode()).hexdigest(),
                 SCHEMA_DIGESTS[name],

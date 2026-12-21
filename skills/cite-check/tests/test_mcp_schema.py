@@ -225,7 +225,7 @@ class ProtocolSchemaTest(unittest.TestCase):
                     input_text = " ".join(
                         item.get("text", "") for item in native_input["content"]
                     )
-                    self.assertIn('"registered": true', input_text)
+                    self.assertTrue(json.loads(input_text).get("registered"))
                     direct_input = SERVER.register_input(**mappings)
                     self.assertTrue(direct_input["ok"], direct_input)
                     self.assertEqual(
@@ -295,15 +295,17 @@ class ProtocolSchemaTest(unittest.TestCase):
                         "require_support": False, "policy": "exploratory",
                     })).model_dump(by_alias=True)
                     audit_text = " ".join(item.get("text", "") for item in audit_result["content"])
-                    self.assertIn('"submission_ready": false', audit_text)
-                    self.assertIn('"coverage"', audit_text)
+                    audit_data = json.loads(audit_text)
+                    self.assertFalse(audit_data["submission_ready"])
+                    self.assertIn("coverage", audit_data)
                     correction_result = (await session.call_tool("correction_report", {
                         "tex_path": str(manuscript), "verify": False,
                         "require_support": False, "policy": "exploratory", "annotated": True,
                     })).model_dump(by_alias=True)
                     correction_text = " ".join(item.get("text", "") for item in correction_result["content"])
-                    self.assertIn('"report_written": true', correction_text)
-                    self.assertIn('"submission_ready": false', correction_text)
+                    correction_data = json.loads(correction_text)
+                    self.assertTrue(correction_data["report_written"])
+                    self.assertFalse(correction_data["submission_ready"])
                     self.assertTrue((pathlib.Path(directory) / ".cite-check" / "corrections.html").is_file())
                     for proposal in (
                         {"action": "unknown", "rationale": "A meaningful correction reason."},
@@ -333,9 +335,10 @@ class ProtocolSchemaTest(unittest.TestCase):
                         "budget": {"max_requests": 0, "max_searches": 0},
                     })).model_dump(by_alias=True)
                     job_text = " ".join(item.get("text", "") for item in job_result["content"])
-                    self.assertIn('"identity_unchecked": 1', job_text)
-                    self.assertIn('"support_pending": 1', job_text)
-                    self.assertIn('"submission_ready": false', job_text)
+                    job_data = json.loads(job_text)
+                    self.assertEqual(job_data["identity_unchecked"], 1)
+                    self.assertEqual(job_data["support_pending"], 1)
+                    self.assertFalse(job_data["submission_ready"])
                     saved_job = next((pathlib.Path(directory) / ".cite-check").glob("job-*.json"))
                     job_id = json.loads(saved_job.read_text())["job_id"]
                     status_result = (await session.call_tool("verification_job", {
@@ -343,7 +346,8 @@ class ProtocolSchemaTest(unittest.TestCase):
                     })).model_dump(by_alias=True)
                     self.assertFalse(status_result.get("isError", False))
                     status_text = " ".join(item.get("text", "") for item in status_result["content"])
-                    self.assertIn('"identity_unchecked": 1', status_text)
+                    status_data = json.loads(status_text)
+                    self.assertEqual(status_data["identity_unchecked"], 1)
                     for invalid_budget in ({"max_requests": True}, {"max_requests": 1.5}, {"max_seconds": True}, {"max_seconds": "1"}, {"max_cost_usd": False}, {"max_cost_usd": "1"}, {"undocumented": 1}):
                         invalid_job = (await session.call_tool("verification_job", {
                             "tex_path": str(manuscript), "budget": invalid_budget,
