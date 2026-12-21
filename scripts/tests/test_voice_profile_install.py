@@ -410,3 +410,119 @@ def test_deep_review_only_install_links_profile_without_touching_others(
     assert (claude_skills / "deep-review").is_symlink()
     assert not (claude_skills / "co-writer").exists()
     assert not (claude_skills / "cite-check").exists()
+
+
+def test_reinstall_reports_origin_relinks_cowriter_and_matches_ssh_https(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Reruns show origin, repair co-writer links, and match SSH/HTTPS URLs."""
+    env = _isolated_env(tmp_path)
+    origin = tmp_path / "profile-origin"
+    _init_shared_profile_repo(origin)
+
+    first = _run_install(["--profile", f"file://{origin}"], env)
+    assert first.returncode == 0, first.stdout + first.stderr
+    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    store_profile = pathlib.Path(env["CO_WRITER_HOME"]) / "profile"
+    assert store_profile.is_symlink()
+
+    # Remove the co-writer symlink; plain reinstall must report the origin,
+    # explain why it skipped prompting, and recreate the symlink.
+    store_profile.unlink()
+    rerun = _run_install([], env)
+    assert rerun.returncode == 0, rerun.stdout + rerun.stderr
+    assert store_profile.is_symlink()
+    assert store_profile.resolve() == shared.resolve()
+    assert f"origin: file://{origin}" in rerun.stdout
+    assert "already configured — skipped prompt" in rerun.stdout
+    assert (
+        f"Private profile: {shared} (origin: file://{origin})" in rerun.stdout
+    )
+
+    # Passing the existing shared directory itself as --profile succeeds.
+    same_dir = _run_install(["--profile", str(shared)], env)
+    assert same_dir.returncode == 0, same_dir.stdout + same_dir.stderr
+
+    # SSH and HTTPS forms of the same remote must be treated as identical.
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(shared),
+            "remote",
+            "set-url",
+            "origin",
+            "git@github.com:example/private-profile.git",
+        ],
+        check=True,
+    )
+    dry_https = _run_install(
+        [
+            "--dry-run",
+            "--profile",
+            "https://github.com/example/private-profile",
+        ],
+        env,
+    )
+    assert dry_https.returncode == 0, dry_https.stdout + dry_https.stderr
+    assert "would sync" in dry_https.stdout
+    assert "would clone" not in dry_https.stdout
+
+
+def test_profile_conflict_reports_existing_origin_and_omits_misleading_summary(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Conflicting --profile shows existing origin, mv hint, and clean error."""
+    env = _isolated_env(tmp_path)
+    origin_a = tmp_path / "profile-a"
+    origin_b = tmp_path / "profile-b"
+    _init_shared_profile_repo(origin_a)
+    _init_shared_profile_repo(origin_b)
+
+    first = _run_install(["--profile", f"file://{origin_a}"], env)
+    assert first.returncode == 0, first.stdout + first.stderr
+
+    conflict = _run_install(["--profile", f"file://{origin_b}"], env)
+    assert conflict.returncode != 0
+    assert f"origin: file://{origin_a}" in conflict.stderr
+    assert "to replace it: mv" in conflict.stderr
+    assert "Private profile setup did not finish:" in conflict.stderr
+    assert "already exists" in conflict.stderr
+    assert "Co-Writer voice profile:" not in conflict.stdout
+
+
+def test_noninteractive_fresh_install_and_hypothesis_gen_profile(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Non-interactive installs explain skipped prompt; hypothesis-gen links."""
+    env = _isolated_env(tmp_path)
+    fresh = _run_install([], env)
+    assert fresh.returncode == 0, fresh.stdout + fresh.stderr
+    assert "non-interactive stdin — skipped private repo prompt" in fresh.stdout
+
+    hg_root = tmp_path / "hg"
+    hg_root.mkdir()
+    env_hg = _isolated_env(hg_root)
+    local = tmp_path / "local-hg-profile"
+    (local / "hypothesis-gen").mkdir(parents=True)
+    res = subprocess.run(
+        [
+            "bash",
+            str(INSTALL_SH),
+            "--skill",
+            "hypothesis-gen",
+            "--skip-mcp",
+            "--profile",
+            str(local),
+        ],
+        env=env_hg,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    shared = pathlib.Path(env_hg["SCIENCE_SKILLS_PROFILE"])
+    assert shared.is_symlink()
+    assert shared.resolve() == local.resolve()
