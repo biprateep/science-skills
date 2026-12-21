@@ -54,7 +54,13 @@
 # upstream commit when the working tree is clean. --voice-profile and
 # --voice-branch remain as aliases. Profiles are never deleted on uninstall.
 #
-# Step 4 checks the command-line tools the skills run: uv (code-style formats,
+# Step 4 configures skill-update maintenance workspaces when skill-update is
+# selected (or on a default all-skill install): it auto-registers this
+# science-skills repository clone in ~/.science-skills/maintenance/workspaces.json
+# while keeping all external project repositories strictly opt-in. Maintenance
+# state is never deleted on uninstall.
+#
+# Step 5 checks the command-line tools the skills run: uv (code-style formats,
 # lints and type-checks through it, and the toolboxes build faster with it)
 # and python3. A missing one is reported with how to install it; this script
 # installs neither.
@@ -71,8 +77,9 @@
 # Overrides: CLAUDE_CONFIG_DIR (default ~/.claude), GEMINI_CONFIG_DIR
 # (default ~/.gemini/config), CODEX_HOME (default ~/.codex),
 # AGENTS_SKILLS_DIR (default ~/.agents/skills, where Codex finds user skills),
-# CO_WRITER_HOME (default ~/.co-writer), CO_WRITER_PROFILE_DIR and
-# SCIENCE_SKILLS_PROFILE (default ~/.science-skills/profile).
+# CO_WRITER_HOME (default ~/.co-writer), CO_WRITER_PROFILE_DIR,
+# SCIENCE_SKILLS_PROFILE (default ~/.science-skills/profile), and
+# SCIENCE_SKILLS_MAINTENANCE_HOME (default ~/.science-skills/maintenance).
 # Set any of them to a path to target a custom install.
 # ==============================================================================
 set -euo pipefail
@@ -305,7 +312,7 @@ normalize_git_url() {
 expand_tilde() {
     case "$1" in
         "~")   printf '%s' "$HOME" ;;
-        "~/"*) printf '%s/%s' "$HOME" "${1#~/}" ;;
+        "~/"*) printf '%s/%s' "$HOME" "${1#"~/"}" ;;
         *)     printf '%s' "$1" ;;
     esac
 }
@@ -654,6 +661,41 @@ elif [ -n "$VOICE_PROFILE" ] && [ "$MODE" = install ]; then
 fi
 
 # ==============================================================================
+# Maintenance workspaces — lives outside science-skills in
+# ~/.science-skills/maintenance/workspaces.json (external projects stay opt-in)
+# ==============================================================================
+SKILL_UPDATE_SELECTED=0
+for name in "${SKILLS[@]}"; do
+    [ "$name" = "skill-update" ] && [ -d "$SKILLS_DIR/$name" ] \
+        && SKILL_UPDATE_SELECTED=1
+done
+MAINTENANCE_HOME="$(expand_tilde "${SCIENCE_SKILLS_MAINTENANCE_HOME:-$HOME/.science-skills/maintenance}")"
+MAINTENANCE_FAILED=0
+
+configure_maintenance() {
+    echo ""
+    echo "-- Maintenance workspaces (skill-update)"
+    if [ "$MODE" = uninstall ]; then
+        echo "    kept at $MAINTENANCE_HOME (private maintenance state is never deleted on uninstall)"
+        return
+    fi
+    local options=(
+        --path "$REPO_ROOT"
+        --maintenance-home "$MAINTENANCE_HOME"
+        --role science-skills-repo
+        --source installer
+    )
+    [ "$DRY_RUN" = 1 ] && options+=(--dry-run)
+    if ! python3 "$CONFIG_HELPER" workspace "${options[@]}"; then
+        MAINTENANCE_FAILED=1
+    fi
+}
+
+if [ "$SKILL_UPDATE_SELECTED" = 1 ]; then
+    configure_maintenance
+fi
+
+# ==============================================================================
 # Tools the skills run — checked, never installed
 # ==============================================================================
 # code-style formats, lints and type-checks through uv (uvx ruff, uv run mypy),
@@ -721,6 +763,10 @@ else
         echo "Co-Writer voice profile lives at ${CO_WRITER_PROFILE_DIR:-${CO_WRITER_HOME:-$HOME/.co-writer}/profile}:"
         echo "  python3 skills/co-writer/scripts/cowriter.py profile"
     fi
+    if [ "$SKILL_UPDATE_SELECTED" = 1 ]; then
+        echo "Skill-update workspace registry lives at $MAINTENANCE_HOME/workspaces.json"
+        echo "  (this clone is registered; external project repos remain opt-in)."
+    fi
 fi
 if [ "${#MISSING_TOOLS[@]}" -gt 0 ]; then
     echo ""
@@ -736,6 +782,11 @@ fi
 
 if [ "$VOICE_FAILED" = 1 ]; then
     echo "Private profile setup did not finish; see above." >&2
+    exit 1
+fi
+
+if [ "$MAINTENANCE_FAILED" = 1 ]; then
+    echo "Maintenance workspace registration did not finish; see above." >&2
     exit 1
 fi
 

@@ -12,7 +12,12 @@ import os
 import pathlib
 import re
 import tempfile
+import time
 from typing import Any
+
+WORKSPACES_SCHEMA_VERSION = "1.0.0"
+WORKSPACE_ROLES = ("science-skills-repo", "project")
+WORKSPACE_SOURCES = ("installer", "cli", "mcp", "manual")
 
 
 def atomic_write(path: pathlib.Path, text: str) -> None:
@@ -430,6 +435,194 @@ def update_links(args: argparse.Namespace) -> None:
                 plan["legacy_path"], json.dumps(plan["legacy"], indent=2) + "\n"
             )
 
+
+def resolve_maintenance_home(
+    override: str | None = None,
+) -> pathlib.Path:
+    """Resolves the private maintenance directory outside the repository.
+
+    Args:
+      override: Optional explicit maintenance home path.
+
+    Returns:
+      Expanded path to the maintenance directory.
+    """
+    raw = override
+    if raw is None or not raw.strip():
+        raw = os.environ.get("SCIENCE_SKILLS_MAINTENANCE_HOME", "")
+    if raw.strip():
+        return pathlib.Path(raw).expanduser()
+    return pathlib.Path.home() / ".science-skills" / "maintenance"
+
+
+def _normalize_workspace_path(raw_path: str) -> pathlib.Path:
+    """Expands and resolves a workspace directory path."""
+    return pathlib.Path(raw_path).expanduser().resolve()
+
+
+def _load_workspaces_config(
+    config_path: pathlib.Path,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Reads and validates workspaces.json without mutating malformed files."""
+    data = read_json(config_path)
+    schema_version = data.get("schema_version")
+    if schema_version is not None and (
+        not isinstance(schema_version, str) or not schema_version.strip()
+    ):
+        raise ValueError(
+            f"{config_path}: schema_version must be a non-empty string"
+        )
+    raw_entries = data.get("workspaces", [])
+    if not isinstance(raw_entries, list):
+        raise ValueError(f"{config_path}: workspaces must be a list")
+    entries: list[dict[str, Any]] = []
+    for entry in raw_entries:
+        if not isinstance(entry, dict) or not isinstance(
+            entry.get("path"), str
+        ):
+            raise ValueError(
+                f"{config_path}: workspace entries must be objects with "
+                "string paths"
+            )
+        if not entry["path"].strip():
+            raise ValueError(
+                f"{config_path}: workspace entry path must not be empty"
+            )
+        entries.append(dict(entry))
+    return data, entries
+
+
+def _upsert_workspace_entry(
+    entry: dict[str, Any],
+    workspace_path: pathlib.Path,
+    *,
+    name: str | None,
+    role: str,
+    source: str,
+    timestamp: str,
+) -> bool:
+    """Normalizes an existing workspace entry while keeping user edits."""
+    changed = False
+    canonical = str(workspace_path)
+    if entry.get("path") != canonical:
+        entry["path"] = canonical
+        changed = True
+    defaults: dict[str, Any] = {
+        "name": name or workspace_path.name,
+        "role": role,
+        "source": source,
+        "added_at": timestamp,
+    }
+    for key, value in defaults.items():
+        current = entry.get(key)
+        if not isinstance(current, str) or not current.strip():
+            entry[key] = value
+            changed = True
+    if not isinstance(entry.get("enabled"), bool):
+        entry["enabled"] = True
+        changed = True
+    return changed
+
+
+def _build_workspaces_payload(
+    existing_data: dict[str, Any],
+    existing_entries: list[dict[str, Any]],
+    workspace_path: pathlib.Path,
+    *,
+    name: str | None,
+    role: str,
+    source: str,
+    timestamp: str,
+) -> tuple[dict[str, Any], bool]:
+    """Produces an idempotent workspaces.json payload preserving other repos."""
+    payload = dict(existing_data)
+    changed = "workspaces" not in payload
+    if not payload.get("schema_version"):
+        payload["schema_version"] = WORKSPACES_SCHEMA_VERSION
+        changed = True
+    updated_entries: list[dict[str, Any]] = []
+    matched = False
+    for entry in existing_entries:
+        if _normalize_workspace_path(entry["path"]) == workspace_path:
+            if matched:
+                changed = True
+                continue
+            matched = True
+            if _upsert_workspace_entry(
+                entry,
+                workspace_path,
+                name=name,
+                role=role,
+                source=source,
+                timestamp=timestamp,
+            ):
+                changed = True
+            updated_entries.append(entry)
+        else:
+            updated_entries.append(entry)
+    if not matched:
+        updated_entries.append(
+            {
+                "path": str(workspace_path),
+                "name": name or workspace_path.name,
+                "role": role,
+                "source": source,
+                "added_at": timestamp,
+                "enabled": True,
+            }
+        )
+        changed = True
+    payload["workspaces"] = updated_entries
+    return payload, changed
+
+
+def register_workspace(args: argparse.Namespace) -> None:
+    """Registers a repository in workspaces.json, preserving opt-in entries.
+
+    Args:
+      args: Parsed workspace arguments including path, maintenance_home, name,
+        role, source, and dry_run.
+
+    Raises:
+      ValueError: If path is not a directory, role/source are invalid, or
+        workspaces.json is malformed.
+    """
+    if args.role not in WORKSPACE_ROLES:
+        raise ValueError(f"unsupported workspace role: {args.role}")
+    if args.source not in WORKSPACE_SOURCES:
+        raise ValueError(f"unsupported workspace source: {args.source}")
+    workspace_path = _normalize_workspace_path(args.path)
+    if not workspace_path.is_dir():
+        raise ValueError(f"workspace path is not a directory: {workspace_path}")
+    config_path = (
+        resolve_maintenance_home(getattr(args, "maintenance_home", None))
+        / "workspaces.json"
+    )
+    timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    with locked(config_path, args.dry_run):
+        existing_data, existing_entries = _load_workspaces_config(config_path)
+        payload, changed = _build_workspaces_payload(
+            existing_data,
+            existing_entries,
+            workspace_path,
+            name=getattr(args, "name", None),
+            role=args.role,
+            source=args.source,
+            timestamp=timestamp,
+        )
+        if args.dry_run:
+            verb = "would register" if changed else "already registered:"
+            sep = "in" if changed else ""
+            detail = f"{sep} {config_path}" if sep else f"({config_path})"
+            print(f"  [dry-run] {verb} {workspace_path} {detail}")
+            return
+        if changed:
+            atomic_write(config_path, json.dumps(payload, indent=2) + "\n")
+            print(f"  registered: {workspace_path} -> {config_path}")
+        else:
+            print(f"  already registered: {workspace_path} ({config_path})")
+
+
 def main() -> int:
     """Runs installer transactions and reports conflicts without secrets."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -454,9 +647,29 @@ def main() -> int:
             command.add_argument("--collection", action="store_true")
             command.add_argument("--skill", action="append")
             command.add_argument("--legacy-registry")
+    workspace = commands.add_parser("workspace")
+    workspace.add_argument("--path", required=True)
+    workspace.add_argument("--maintenance-home")
+    workspace.add_argument("--name")
+    workspace.add_argument(
+        "--role",
+        choices=WORKSPACE_ROLES,
+        default="science-skills-repo",
+    )
+    workspace.add_argument(
+        "--source",
+        choices=WORKSPACE_SOURCES,
+        default="installer",
+    )
+    workspace.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    handlers = {
+        "mcp": update_mcp,
+        "links": update_links,
+        "workspace": register_workspace,
+    }
     try:
-        (update_mcp if args.operation == "mcp" else update_links)(args)
+        handlers[args.operation](args)
     except (OSError, ValueError) as error:
         parser.exit(1, f"installation conflict: {error}\n")
     return 0
