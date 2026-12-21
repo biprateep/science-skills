@@ -785,7 +785,7 @@ SHARED_PROFILE="$(expand_tilde "${SCIENCE_SKILLS_PROFILE:-$HOME/.science-skills/
 PROFILE_SELECTED="$COWRITER_SELECTED"
 for name in "${SKILLS[@]}"; do
     case "$name" in
-        slides-style|slides-animated|deep-review|hypothesis-gen)
+        slides-style|deep-review|hypothesis-gen)
             [ -d "$SKILLS_DIR/$name" ] && PROFILE_SELECTED=1 ;;
     esac
 done

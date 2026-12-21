@@ -24,7 +24,7 @@ evaluated and rejected during design.
    `references/*.md` document where the method, data, or API is used.
 3. **In ported or adapted code**: Retain a module-level header comment naming
    the upstream repository URL, license, copyright notice, and reviewed commit
-   or version (see `skills/slides-animated/assets/motion/*.js` for the pattern).
+   or version (see `skills/slides-style/assets/motion/*.js` for the pattern).
 4. **In commits and pull requests**: Briefly note any newly cited or
    acknowledged sources in the commit message and PR description.
 

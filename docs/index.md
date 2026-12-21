@@ -11,7 +11,7 @@ Every skill ships as a single `SKILL.md` that runs across **Claude Code**, **Ope
 
 | Harness | Discovery Mechanism | How to Invoke | Config & MCP Paths |
 | :--- | :--- | :--- | :--- |
-| **Claude Code** | Per-skill symlinks into your clone (rerun installer for new skills) | `/co-scientist`, `/cite-check`, `/deep-review`, `/hypothesis-gen`, `/skill-update`, `/co-writer`, `/code-style`, `/jupytext`, `/plot-style`, `/slides-style`, `/slides-animated` | `~/.claude/skills/<name>` · `~/.claude.json` |
+| **Claude Code** | Per-skill symlinks into your clone (rerun installer for new skills) | `/co-scientist`, `/cite-check`, `/deep-review`, `/hypothesis-gen`, `/skill-update`, `/co-writer`, `/code-style`, `/jupytext`, `/plot-style`, `/slides-style` | `~/.claude/skills/<name>` · `~/.claude.json` |
 | **OpenAI Codex** | Single collection symlink for all-skills installs (auto-discovers new skills); switches to per-skill links on `--skill` | `$co-scientist`, `$cite-check`, `$deep-review`, `$hypothesis-gen`, `$skill-update`, and sibling skill names in prompts | `~/.agents/skills/science-skills` · `~/.codex/config.toml` |
 | **Google Antigravity** | Per-skill symlinks into the global skills directory (rerun installer for new skills) | Skills menu in the Antigravity app, IDE, or `agy` CLI | `~/.gemini/config/skills/<name>` · `~/.gemini/config/mcp_config.json` |
 
@@ -27,21 +27,21 @@ Every skill lives under `skills/<name>/`, anchored by one `SKILL.md` contract. V
 flowchart LR
     H["Agent Harnesses: Claude Code, Codex, Antigravity"] --> S["skills/name/SKILL.md + Harness Adapter"]
     S --> M["MCP Toolboxes (Python .venv + CLI fallback): co-scientist, cite-check, deep-review, hypothesis-gen, skill-update"]
-    S --> P["Local Python 3 / uv & Web Assets: co-writer, code-style, jupytext, plot-style, slides-style, slides-animated"]
+    S --> P["Local Python 3 / uv & Web Assets: co-writer, code-style, jupytext, plot-style, slides-style"]
     PR["Private Profile & Maintenance Store: ~/.science-skills/"] -.-> M
     PR -.-> P
 ```
 
 - **Harness-Agnostic `SKILL.md` + Adapter:** Skills that orchestrate subagents, web lookups, or toolboxes declare a capability map (`<run-shell>`, `<spawn-subagent>`, `<ask-user>`, `<load-skill>`) at the top of `SKILL.md`. Agents resolve each token to their native tools or documented fallbacks without maintaining per-harness forks.
-- **MCP Toolboxes vs. CLI & Python Scripts:** Enforcement-critical operations—CAS derivation checks, registry lookups, official BibTeX exports, file-locked state, peer-review ledgers, Bradley-Terry hypothesis tournaments, and evidence-driven skill maintenance—live in isolated Python MCP servers (`mcp/server.py`) with an identical CLI interface (`server.py call <tool> '<json>'`). The other six skills need only file access, Python 3 / `uv`, or vendored browser assets.
-- **Skill Composition Without Duplication:** `co-scientist` loads `cite-check`, `plot-style`, `code-style`, and `co-writer` at the point of use; `deep-review`, `hypothesis-gen`, and `co-writer` delegate all citation verification to `cite-check`; `hypothesis-gen` exports versioned `hypothesis_handoff.json` for modular downstream consumption; `slides-animated` reuses `slides-style`'s light-theme geometry; `skill-update` discovers every skill and optional `maintenance.json` contract dynamically at runtime. Updating any leaf skill propagates automatically.
+- **MCP Toolboxes vs. CLI & Python Scripts:** Enforcement-critical operations—CAS derivation checks, registry lookups, official BibTeX exports, file-locked state, peer-review ledgers, Bradley-Terry hypothesis tournaments, and evidence-driven skill maintenance—live in isolated Python MCP servers (`mcp/server.py`) with an identical CLI interface (`server.py call <tool> '<json>'`). The other five skills need only file access, Python 3 / `uv`, or vendored browser assets.
+- **Skill Composition Without Duplication:** `co-scientist` loads `cite-check`, `plot-style`, `code-style`, and `co-writer` at the point of use; `deep-review`, `hypothesis-gen`, and `co-writer` delegate all citation verification to `cite-check`; `hypothesis-gen` exports versioned `hypothesis_handoff.json` for modular downstream consumption; `slides-style` unifies static, plugin-backed (Google Slides/PPTX), PDF, and animated reveal.js pathways under one design system; `skill-update` discovers every skill and optional `maintenance.json` contract dynamically at runtime. Updating any leaf skill propagates automatically.
 - **Private Profile & Maintenance Separation:** Personal voice profiles (`co-writer/`), slide templates, logos, and headshots (`slides/`), named reviewer personas or custom rubrics (`deep-review/`), and saved multi-CLI routing presets or domain adapters (`hypothesis-gen/`) live outside this repo at `~/.science-skills/profile/` (or `$SCIENCE_SKILLS_PROFILE`), while `skill-update` keeps raw logs, allowlists (`workspaces.json`), ledgers, and replay pools in `~/.science-skills/maintenance/` (`$SCIENCE_SKILLS_MAINTENANCE_HOME`). Registry API keys stay in the OS keychain or `0600` files—never in harness configs or Git.
 
 ---
 
 ## Skills
 
-All 11 skills currently shipping under `skills/`:
+All 10 skills currently shipping under `skills/`:
 
 | Skill | Category | Runtime | Private Profile / Store | Composes | Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -51,8 +51,7 @@ All 11 skills currently shipping under `skills/`:
 | **Hypothesis-Gen** (`hypothesis-gen`) | Research & Verification | MCP Toolbox | Yes | `cite-check` | [`skills/hypothesis-gen/SKILL.md`](https://github.com/biprateep/science-skills/blob/main/skills/hypothesis-gen/SKILL.md) |
 | **Skill-Update** (`skill-update`) | Maintenance & Self-Improvement | MCP Toolbox | Maintenance Store | Dynamic discovery (`skills/*/SKILL.md` + `maintenance.json`) | [`skills/skill-update/SKILL.md`](https://github.com/biprateep/science-skills/blob/main/skills/skill-update/SKILL.md) |
 | **Co-Writer** (`co-writer`) | Writing & Presentations | Python | Yes | `cite-check` | [`skills/co-writer/SKILL.md`](https://github.com/biprateep/science-skills/blob/main/skills/co-writer/SKILL.md) |
-| **Slides Style** (`slides-style`) | Writing & Presentations | Python | Yes | — | [`skills/slides-style/SKILL.md`](https://github.com/biprateep/science-skills/blob/main/skills/slides-style/SKILL.md) |
-| **Slides Animated** (`slides-animated`) | Writing & Presentations | Reveal.js / Web | Yes | `slides-style` | [`skills/slides-animated/SKILL.md`](https://github.com/biprateep/science-skills/blob/main/skills/slides-animated/SKILL.md) |
+| **Slides Style** (`slides-style`) | Writing & Presentations | Python / Reveal.js / Host Plugins | Yes | `plot-style`, `cite-check` | [`skills/slides-style/SKILL.md`](https://github.com/biprateep/science-skills/blob/main/skills/slides-style/SKILL.md) |
 | **Code Style** (`code-style`) | Code & Figures | Python / `uv` | No | — | [`skills/code-style/SKILL.md`](https://github.com/biprateep/science-skills/blob/main/skills/code-style/SKILL.md) |
 | **Jupytext** (`jupytext`) | Code & Figures | Python | No | `code-style` | [`skills/jupytext/SKILL.md`](https://github.com/biprateep/science-skills/blob/main/skills/jupytext/SKILL.md) |
 | **Plot Style** (`plot-style`) | Code & Figures | Python | No | `code-style` | [`skills/plot-style/SKILL.md`](https://github.com/biprateep/science-skills/blob/main/skills/plot-style/SKILL.md) |
@@ -71,8 +70,7 @@ All 11 skills currently shipping under `skills/`:
 ### Writing & Presentations
 
 - **`co-writer`:** Rewrites rough notes, collaborator drafts, or LLM-sounding text in the author's layered voice (`core/` + `genres/<genre>/`) across papers, tutorials, blogs, grants, books, and academic job applications. `check_fixed.py` enforces exact preservation of numbers, units, math, headings, code spans, and citation sets; cold reads catch voice drift; changed citing sentences go to `cite-check`; and `cowriter.py` harvests author edits for iterative profile updates.
-- **`slides-style`:** Figure-first scientific presentation style on a 1920×1080 pure white canvas built in the host's native deck format from a private template. Enforces Title Case titles with the short blue house dash, Noto Sans 36–48 px labels, 24 px credits, Latin Modern Math / LaTeX-to-SVG equations, no bullets outside the summary, and pixel-level geometry verification via `check_deck.py`.
-- **`slides-animated`:** 3Blue1Brown-style animated reveal.js web decks powered by a bundled JavaScript SVG motion engine ported from `3b1b/manim` (`manimgl`). Supports both 3b1b's dark aesthetic and `slides-style`'s light look from one scene file, vendors hash-checked reveal.js, MathJax, and fonts for offline playback, lints scenes (`check_scenes.py`), and renders every step to PNG and PDF (`render_deck.py`).
+- **`slides-style`:** Unified scientific presentation skill across Google Slides, PowerPoint (PPTX), PDF, and web-based 3Blue1Brown-style animated decks. Asks upfront for the target format, routes Google Slides/PPTX through host plugins when available while enforcing the pure-white 1920×1080 figure-first house design system, and bundles the manim-ported JavaScript SVG motion engine (`assets/motion/`), alignment checker (`check_deck.py`), modular scene linter (`check_scenes.py`), and Playwright PNG/PDF/mid-animation verifier (`render_deck.py`).
 
 ### Code & Figures
 
@@ -84,7 +82,7 @@ All 11 skills currently shipping under `skills/`:
 
 ## Installation & Usage
 
-**Prerequisites:** Linux, macOS, or WSL with `git` and `bash` (native Windows is not supported by the Bash installers), Python 3.10+, [`uv`](https://docs.astral.sh/uv/) (recommended for `code-style`, faster MCP venv builds, and `slides-animated` rendering), and at least one supported harness.
+**Prerequisites:** Linux, macOS, or WSL with `git` and `bash` (native Windows is not supported by the Bash installers), Python 3.10+, [`uv`](https://docs.astral.sh/uv/) (recommended for `code-style`, faster MCP venv builds, and `slides-style` Playwright rendering), and at least one supported harness.
 
 No skill files are copied—harnesses read your clone directly, so `git pull` makes edits to linked skills live immediately.
 
@@ -108,7 +106,7 @@ No skill files are copied—harnesses read your clone directly, so `git pull` ma
 
 === "Private profile & keys"
 
-    Attach a local directory or private Git repository at `~/.science-skills/profile/` for `co-writer`, `slides-style`, `slides-animated`, `deep-review`, and `hypothesis-gen`, or configure `cite-check` registry keys (NASA ADS, Crossref/OpenAlex email, optional GitHub token) at any time:
+    Attach a local directory or private Git repository at `~/.science-skills/profile/` for `co-writer`, `slides-style`, `deep-review`, and `hypothesis-gen`, or configure `cite-check` registry keys (NASA ADS, Crossref/OpenAlex email, optional GitHub token) at any time:
 
     ```sh
     bash science-skills/scripts/install.sh --profile <dir-or-git-url>
@@ -182,13 +180,13 @@ No skill files are copied—harnesses read your clone directly, so `git pull` ma
 | `skill-update` | *"Run skill-update on `--group code-style,jupytext` using `failing_chat.jsonl` to fix recurring header drift without bloating `SKILL.md`."* | Harvests redacted signals from the allowlisted workspace and supplied chat log, triages defects across 7 classes, edits inside an isolated `git worktree` via one coordinated group packet, runs 3-tier verification + Stage 4b Cross-Model Adversarial Breaker, and emits `proposal.md` for Mode A human ruling. |
 | `co-writer` | *"Rewrite Section 3 in my voice and de-AI transitions without altering any numbers or claims."* | Routes genre, renders core + overlay profile, gates fixed numbers/math/citations with `check_fixed.py`, runs a cold read, sends modified citing sentences to `cite-check`, and logs delivery. |
 | `plot-style` + `jupytext` | *"Plot a two-panel AASTeX column-width residual figure with running medians in an interactive script."* | Emits a Google-style `py:percent` script with Computer Modern 9/10/12 pt type, inward ticks, frameless legends, 300 dpi PNG output, and `verify_style()` / `check_plot_style.py` checks. |
-| `slides-animated` | *"Animate the derivation of Bayes' theorem as a 3Blue1Brown-style reveal.js talk."* | Proposes a beat storyboard first, scaffolds an offline deck with vendored reveal.js/MathJax/fonts, writes async SVG scenes, lints with `check_scenes.py`, and renders PNGs + PDF via `render_deck.py`. |
+| `slides-style` | *"Animate the derivation of Bayes' theorem as a 3Blue1Brown-style reveal.js talk (or build a Google Slides / PPTX / PDF deck)."* | Confirms target format, routes to host plugin or built-in reveal.js/PDF pathway, enforces figure-first house design, lints scenes (`check_scenes.py`) or alignment (`check_deck.py`), and renders PNGs + `deck.pdf` via `render_deck.py`. |
 
 ---
 
 ## Benchmarks & Evaluation
 
-All 11 skills share a stdlib-only behavioral evaluation framework ([`evals/README.md`](https://github.com/biprateep/science-skills/blob/main/evals/README.md) and `evaluation/`) that discovers per-skill `evals/manifest.json` tasks, runs repeatable trials, reports separate quality and reliability dimensions (never a single composite score), and enforces strict fingerprint matching for baseline comparisons.
+All 10 skills share a stdlib-only behavioral evaluation framework ([`evals/README.md`](https://github.com/biprateep/science-skills/blob/main/evals/README.md) and `evaluation/`) that discovers per-skill `evals/manifest.json` tasks, runs repeatable trials, reports separate quality and reliability dimensions (never a single composite score), and enforces strict fingerprint matching for baseline comparisons.
 
 !!! note "Anti-Contamination Rule"
     GitHub Actions runs offline manifest validation, negative-control grader tests, replay calibration, MCP SDK v1/v2 regression matrices, and motion-engine parity suites automatically. **Replay calibration validates fixture and grader plumbing only and is never reported as agent performance.** Live Claude Code, OpenAI Codex, and Google Antigravity runs require explicit `--allow-live` opt-in and write to gitignored `.eval-runs/`.
@@ -197,14 +195,14 @@ All 11 skills share a stdlib-only behavioral evaluation framework ([`evals/READM
 
 | Suite | Scope | Type | Status | Tracked Metrics / Checks | Reference |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Shared Behavioral Evaluation Framework** | All 11 skills (18 offline cases) | Offline CI | Verified offline (Py 3.10 & 3.13) | `task_success`, `constraint_adherence`, `coverage`, critical failures, trial latency, fingerprinted baseline diff | [`evals/README.md`](https://github.com/biprateep/science-skills/blob/main/evals/README.md) |
+| **Shared Behavioral Evaluation Framework** | All 10 skills (18 offline cases) | Offline CI | Verified offline (Py 3.10 & 3.13) | `task_success`, `constraint_adherence`, `coverage`, critical failures, trial latency, fingerprinted baseline diff | [`evals/README.md`](https://github.com/biprateep/science-skills/blob/main/evals/README.md) |
 | **Cite-Check Controlled Synthetic Suite** | `cite-check` (3 tasks, 20 claims: 9 planted errors, 8 controls, 3 inaccessible) | Offline CI | Verified offline | Exact verdict accuracy, planted-error detection, control false accusations, omitted claims, verbatim evidence spans, inaccessible triage | [`skills/cite-check/evals/README.md`](https://github.com/biprateep/science-skills/blob/main/skills/cite-check/evals/README.md) |
 | **Cite-Check Native MCP Regression Matrix** | `cite-check` & `co-scientist` MCP toolboxes | Regression matrix | Verified offline (Py 3.10/3.12/3.13 × MCP SDK v1/v2) | Zero-skip test gate, stdio protocol & schema checks, loopback HTTP/PDF/provenance/retraction regressions, separate manual public probes | [`skills/cite-check/references/regression-ci.md`](https://github.com/biprateep/science-skills/blob/main/skills/cite-check/references/regression-ci.md) |
 | **Deep-Review Offline Contract & Injection Suite** | `deep-review` (4 synthetic cases) | Offline CI | Verified offline | Planted-flaw recall, true-control false-alarm rate, multimodal & code-seam detection, prompt-injection flip rate, anchor validity | [`skills/deep-review/evals/README.md`](https://github.com/biprateep/science-skills/blob/main/skills/deep-review/evals/README.md) |
 | **Deep-Review B0–B3 Public Benchmark Harness** | `deep-review` (6 public benchmarks: PaperAudit-Bench, SPOT 83 + 26-paper PAT slice, PRISM, PRISMM-Bench, REVIEWARENA-EVAL, canaries) | Benchmark harness | Harness ready (opt-in) | Macro-F1, dual-reported SPOT strict & logic-aware P/R, PRISM 4-axis quality, PRISMM multimodal detection, cross-family judge guard | [`skills/deep-review/evals/benchmarks/README.md`](https://github.com/biprateep/science-skills/blob/main/skills/deep-review/evals/benchmarks/README.md) |
 | **Hypothesis-Gen Offline & B0–B3-ensemble Benchmark Harness** | `hypothesis-gen` (2 offline cases + permissive core DiscoveryBench, HypoBench, LiveIdeaBench, Canaries + opt-in ResearchBench, MechHypoBench, RQ-Bench) | Offline CI & benchmark harness | Harness ready (opt-in) | Faceted HMS, HDR, LiveIdeaBench 5-axis creativity & diversity entropy, canary rejection rate, order-invariant Bradley-Terry MLE, cross-family judge & license gates | [`skills/hypothesis-gen/evals/benchmarks/README.md`](https://github.com/biprateep/science-skills/blob/main/skills/hypothesis-gen/evals/benchmarks/README.md) |
 | **Skill-Update Offline Governance & Pilot 1–6 Suite** | `skill-update` (2 offline starter cases + Pilot 1–6 regression suite + ongoing private Meta-Replay) | Offline CI & meta-benchmark | Verified offline | 7-class triage & decoy safety, 0% egress leak gate, `co-writer` external-store boundary, Stage 4b cross-family breaker & `test_reg_*.py` graduation, Pilot 4 line budgets, Tier-0 Frozen Kernel | [`skills/skill-update/evals/README.md`](https://github.com/biprateep/science-skills/blob/main/skills/skill-update/evals/README.md) |
-| **Slides-Animated Manim Numerical & Pixel Parity** | `slides-animated` JS motion engine | Parity suite | Verified offline (Node 22 CI) | Numerical parity to `2e-6` vs `3b1b/manim` (`fafa083`), MathJax glyph alignment (`<= 0.06` units), instant step-rebuild equivalence, scene linter | [`skills/slides-animated/references/verification.md`](https://github.com/biprateep/science-skills/blob/main/skills/slides-animated/references/verification.md) |
+| **Slides-Style Manim Numerical & Pixel Parity** | `slides-style` JS motion engine | Parity suite | Verified offline (Node 22 CI) | Numerical parity to `2e-6` vs `3b1b/manim` (`fafa083`), MathJax glyph alignment (`<= 0.06` units), instant step-rebuild equivalence, regression suite, modular scene linter | [`skills/slides-style/references/verification.md`](https://github.com/biprateep/science-skills/blob/main/skills/slides-style/references/verification.md) |
 | **Co-Writer Fixed-Set Voice & Preservation Protocol** | `co-writer` (6 fixed LaTeX slots) | Benchmark harness | Harness ready (per-author) | `check_fixed.py` preservation gate, mean author edit distance across profile versions | [`skills/co-writer/eval/README.md`](https://github.com/biprateep/science-skills/blob/main/skills/co-writer/eval/README.md) |
 
 Run the shared offline checks from the repository root:

@@ -18,11 +18,11 @@ that ship an MCP toolbox (`co-scientist`, `cite-check`, `deep-review`,
 `hypothesis-gen`, `skill-update`) carry a *Harness Adapter* — a capability map
 at the top of the skill that the agent resolves to its own tools at runtime,
 with a CLI fallback that runs the same code. The
-others (`code-style`, `co-writer`, `jupytext`, `plot-style`, `slides-style`,
-`slides-animated`) need only file access and a shell with Python 3
+others (`code-style`, `co-writer`, `jupytext`, `plot-style`, `slides-style`)
+need only file access and a shell with Python 3
 (`code-style` runs its checks through [uv](https://docs.astral.sh/uv/);
-`slides-animated` decks run in any browser, and its render-and-check script
-uses uv with Playwright's Chromium). The methodologies are conceptual and adapt
+`slides-style` animated web decks run in any browser, and its render-and-check
+script uses uv with Playwright's Chromium). The methodologies are conceptual and adapt
 to further frameworks by adding a column to a map.
 
 ## Evaluation
@@ -104,7 +104,7 @@ The script does five things, and skips whatever this machine does not have:
    `bash skills/cite-check/mcp/setup_mcp.sh --keys`.
 
 4. **Sets up your private profile** (when `co-writer`, `slides-style`,
-   `slides-animated`, `deep-review`, or `hypothesis-gen` is installed). The skills here are general purpose;
+   `deep-review`, or `hypothesis-gen` is installed). The skills here are general purpose;
    what is yours lives outside this repository, in one private git
    repository with a folder per skill: `co-writer/` (your voice: a core plus
    one overlay per genre), `slides/` (your name line, email, affiliation,
@@ -190,7 +190,7 @@ codex mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen|ski
 ```
 
 In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/deep-review`, `/hypothesis-gen`, `/skill-update`, `/co-writer`,
-`/code-style`, `/jupytext`, `/plot-style`, `/slides-style` and `/slides-animated` should appear; in Codex they are
+`/code-style`, `/jupytext`, `/plot-style` and `/slides-style` should appear; in Codex they are
 listed to the agent and can be named in a prompt (`$co-scientist`, …); in
 Antigravity the skills show up in the skills menu.
 
@@ -600,55 +600,42 @@ the figure code in real AASTeX (AJ/ApJ) manuscripts. Key features:
   hand-picked colours, unrequested third-party palettes and numeric font sizes.
 
 ### Slides Style (`skills/slides-style`)
-Enforces the author's presentation style on every deck, measured from the XML of
-eleven of their talks (2021-2026), with lessons from two Claude-made decks. The
-style is public and is the default; who gives the talk (name, affiliation,
-logos, headshots, the template deck) comes from the `slides/` folder of the
-user's private profile, with placeholders when there is none. Key
-features:
-- **The figure is the slide**: one figure covering a third to a half of the
-  slide, a few short labels with thin arrows into it, one bold takeaway, a
-  small credit line; no bullets outside the summary, no cards, icons or
-  decoration, no text under 36 px except 24 px credits.
-- **House chrome**: 16:9 white slides, the title top-left in Title Case, a
-  short blue dash under it and a small slide number, as in the author's own
-  theme.
-- **Native decks from a template**: every deck is the host's native deck (a
-  Claude Slides artifact in Claude) copied from the author's template deck
-  (title slide with name and affiliation logos, acknowledgements, statement,
-  figure slide, summary with the closing formula, backup divider); PowerPoint
-  and PDF come from the host's export. Logos and headshots stay in a local,
-  uncommitted assets folder.
-- **An alignment pass**: `scripts/check_deck.py` measures every element of a
-  finished deck and reports near-miss edges and centres, uneven rows,
-  overlaps, dangling arrows and chrome that drifts between slides, each with
-  the exact value to set, plus a per-slide alignment score; it also checks the
-  house rules (face, sizes, titles, bullets, notes, leftover placeholders).
-- **Native math**: Unicode math in Latin Modern Math, and outline SVGs from
-  LaTeX for stacked equations (`scripts/latex_to_svg.py`).
-
-### Slides Animated (`skills/slides-animated`)
-The second pathway for talks: a deck that tells its story in 3Blue1Brown-style
-animation, built as a reveal.js web deck instead of the host's native slides.
+Unified presentation skill enforcing the author's house design system across
+Google Slides, PowerPoint (PPTX), PDF, and web-based 3Blue1Brown-style animated
+decks (merged from the former `slides-style` and `slides-animated` skills). The
+design rules and motion engine are public; personal details (name line,
+bilingual script, affiliation, logos, headshots, template deck) come from the
+`slides/` folder of the user's private profile, with placeholders when absent.
 Key features:
-- **manim, ported**: a bundled JavaScript engine (`assets/motion/`) that ports
-  3b1b's manimgl (MIT): its Bézier point lists and path alignment, rate
-  functions, `Write`, `ShowCreation`, `Transform`, `TransformMatchingTex`,
-  `FadeIn`, `FlashAround`, `ValueTracker` and updaters, `Axes` and graphs,
-  camera moves, all with manim's defaults, drawn as SVG.
-- **Verified against manim itself**: fixtures recorded from real manimgl
-  (`npm test`), and a pixel comparison of static and mid-animation frames in
-  which everything but TeX agrees to antialiasing.
-- **Equations from MathJax**: one SVG path per glyph in New Computer Modern,
-  sized and centred like manim's `Tex`, with parts selected by their TeX or a
-  `\class{}` tag.
-- **Clicks are steps**: each `await s.next()` becomes a reveal.js fragment;
-  forward plays the step live, back and jumps rebuild its end state exactly.
-- **Two looks**: 3b1b's dark one, or the house look of `slides-style`, from
-  the same scene code.
-- **Offline and checked**: `scripts/new_deck.py` vendors pinned, hash-checked
-  reveal.js, MathJax and fonts into the deck; `scripts/render_deck.py` renders
-  every step to PNG and PDF and reports layout and playback problems.
+- **Format-first routing**: asks upfront whether the user wants **Google
+  Slides**, **PowerPoint (PPTX)**, **PDF**, or **Web-based animated**, uses the
+  host platform's native Google Slides or PPTX plugin when available while
+  enforcing our house design rules, and falls back to our built-in pathways for
+  PDF, animated decks, or hosts without a matching plugin.
+- **The figure is the slide**: pure white `#FFFFFF` 16:9 house chrome (title
+  top-left in Title Case, short `#1973EB` blue dash, small slide number), one
+  figure covering 35–60 % of the canvas, short labels with thin arrows, one bold
+  takeaway, zero bullets outside summary/agenda/acknowledgements, no em-dashes
+  or LLM-coded filler, no speaker notes, and trimmed logo assets.
+- **Static & alignment checks**: `scripts/check_deck.py` checks house rules and
+  pixel-level alignment on Claude Slides decks; `scripts/latex_to_svg.py`
+  renders stacked display math to outline SVGs; `references/pathways.md` maps
+  the 1920 × 1080 house geometry directly onto Google Slides (`720 × 405 pt`),
+  PowerPoint (`13.333 × 7.5 in`), and static Playwright PDF decks.
+- **3Blue1Brown-style animated web decks**: bundled JavaScript SVG engine
+  (`assets/motion/`, ported from `3b1b/manim` `fafa083` MIT and verified
+  numerically and structurally against `manimgl` fixtures via `npm test`, with
+  manual Layer-2 pixel comparison in `tests/reference/compare_frames.py`),
+  supporting both the light house look and 3b1b's dark look, `ImageMobject`,
+  order-preserving `Tex` / `VMobject` flattening, exact-snapshot `SvgRenderer`
+  path caching for smooth 60 fps playback, optional subtle Reveal
+  controls/slide menu, and offline vendored reveal.js, MathJax, and fonts.
+- **Full automated checks & CDN-safe publishing**: `scripts/new_deck.py`
+  scaffolds animated or static decks with `.nojekyll` and `--cache-bust` for
+  GitHub Pages / Cloudflare; `scripts/check_scenes.py` lints `scenes.js` and
+  modular `scenes/*.js` modules (including TeX pitfalls and em-dashes);
+  `scripts/render_deck.py` checks settled states, mid-animation frames, HTML
+  title wrapping, and FPS while exporting `deck.pdf`.
 
 ## Acknowledgments and Sources
 
@@ -1314,19 +1301,21 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
 - **Author's presentation corpus (2021–2026)**: empirically measured from the
   XML of eleven of the author's decks (`example-slides/`, summarized in
   `example-slides/style-analysis.md` and the private profile's
-  `slides/evidence.md`), plus lessons from two Claude Slides decks.
-- **Claude Slides artifact format** (Anthropic): native deck project schema
-  (`project/deck.json`, `project/slides/*.html`, `1920 × 1080 px` canvas,
-  `x-connector`, `data-build-in`) documented in `references/claude-slides.md`.
-- **Typefaces & equation rendering**:
+  `slides/evidence.md`), plus production lessons from Claude Slides and live
+  reveal.js talks.
+- **Host deck formats & plugins**: Claude Slides artifact format (Anthropic;
+  `project/deck.json`, `project/slides/*.html`, `1920 × 1080 px` canvas,
+  `x-connector`, `data-build-in`, documented in `references/claude-slides.md`),
+  [Google Slides REST API](https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations)
+  (`720 × 405 pt` widescreen `pageSize`), Antigravity `gslides` plugin
+  (`antigravity-plugins-official/plugin/gslides`) batch CLI reference, and
+  PowerPoint (`13.333 × 7.5 in`) plugin pathways (`references/pathways.md`).
+- **Typefaces & static equation rendering**:
   **[Google Noto Sans & Noto Sans Bengali](https://fonts.google.com/noto)**
   (SIL OFL 1.1), **[GUST Latin Modern Math](https://www.gust.org.pl/projects/e-foundry/lm-math)**
   (GUST Font License; `latinmodern-math.otf`), and
   **[dvisvgm](https://dvisvgm.de/)** (M. Gieseking, GPL-3.0) with LaTeX for
   outline SVG display math (`scripts/latex_to_svg.py`).
-
-### Slides Animated (`skills/slides-animated`)
-
 - **[3b1b/manim](https://github.com/3b1b/manim)** (`manimgl`, commit `fafa083`,
   © 3Blue1Brown LLC, MIT): `assets/motion/` (`core.js`, `mobject.js`,
   `shapes.js`, `coordinates.js`, `animation.js`, `scene.js`, `svgpath.js`) is a
@@ -1343,7 +1332,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   Layer 2 pixel-comparison verification harness against real `manim` renders
   (`references/verification.md`; not ported, as it targets ManimCE rather than
   `manimgl`).
-- **Runtime, fonts & rendering stack** (`scripts/new_deck.py`,
+- **Web runtime, fonts & rendering stack** (`scripts/new_deck.py`,
   `scripts/render_deck.py`, `package.json`):
   **[reveal.js](https://revealjs.com/)** (H. El Hattab, MIT; pinned `6.0.2`),
   **[MathJax](https://www.mathjax.org/)** (Apache 2.0; pinned `4.1.3`) with

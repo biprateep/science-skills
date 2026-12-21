@@ -24,7 +24,7 @@ jobs:
       - name: Validate discovery and coverage
         run: python -m evaluation validate --require-coverage
       - name: Test framework and grading negative controls
-        run: python -m pytest --import-mode=importlib evaluation/tests evals/tests skills/*/evals/tests -q
+        run: python -m pytest --import-mode=importlib evaluation/tests evals/tests skills/*/evals/tests skills/slides-style/tests -q
       - name: Calibrate references (not an agent benchmark)
         run: python -m evaluation run --runner replay --repeats 2
       - name: Report citation calibration (not agent performance)
@@ -38,11 +38,11 @@ jobs:
           ruff check --config skills/code-style/assets/ruff.toml skills/cite-check/evals/score.py skills/cite-check/evals/grade.py
           mypy --config-file skills/code-style/assets/mypy.ini skills/cite-check/evals/score.py skills/cite-check/evals/grade.py
 
-  slides-animated-engine:
+  slides-motion-engine:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: skills/slides-animated
+        working-directory: skills/slides-style
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,9 +52,13 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Test the motion engine against manim's recorded outputs
         run: npm test
-      - name: Check the template decks' scene code
+      - name: Check the template decks' scene code and cache-busting
         run: |
-          python3 scripts/new_deck.py /tmp/dark --title "CI" --vendor-from node_modules
+          python3 scripts/new_deck.py /tmp/dark --title "CI" --theme dark --vendor-from node_modules
           python3 scripts/new_deck.py /tmp/light --theme light --title "CI" --vendor-from node_modules
+          python3 scripts/new_deck.py /tmp/static --mode static --theme light --title "CI" --vendor-from node_modules
+          python3 scripts/new_deck.py /tmp/light --cache-bust
+          test -f /tmp/light/motion/LICENSE-manim.txt
           python3 scripts/check_scenes.py /tmp/dark
           python3 scripts/check_scenes.py /tmp/light
+          python3 scripts/check_scenes.py /tmp/static
