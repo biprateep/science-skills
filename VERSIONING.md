@@ -24,8 +24,19 @@ scripts/release.sh v0.5.0
 ```
 
 The script validates the version format, creates an annotated tag, and pushes
-it. Pushing the tag triggers `.github/workflows/release.yml`, which creates the
-GitHub release with auto-generated notes. No other steps are needed.
+it. Pushing the tag triggers `.github/workflows/release.yml`, which:
+
+1. Creates the GitHub release with auto-generated notes.
+2. Runs the `cite-check` public benchmark suite (`skills/cite-check/benchmarks/`):
+   Track B deterministic retrieval & coordinate-tag grounding (`scifact`, full
+   dev split, zero LLM) and Track A reference existence (`hallmark_v1.2`,
+   `dev` slice, zero LLM).
+3. Uploads the versioned `run.json` and `report.md` benchmark receipts as
+   GitHub release assets (and workflow summary tables) so any two releases can
+   be diffed with `skills/cite-check/benchmarks/cli.py compare`.
+
+No other steps are needed. See [skills/cite-check/benchmarks/README.md](skills/cite-check/benchmarks/README.md)
+for details on running or comparing release benchmarks locally.
 
 ## History note
 

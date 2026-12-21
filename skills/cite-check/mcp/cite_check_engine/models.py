@@ -138,6 +138,8 @@ class Work(_WorkFields, total=False):
     pin: str
     pinned_date: str | None
     requested_version: str
+    volume: str
+    pages: str
 
 
 class _CitationFields(typing.TypedDict):
@@ -228,3 +230,6 @@ class Judgment(_JudgmentFields, total=False):
     context: str
     atom: Claim
     proposed_correction: dict[str, typing.Any]
+    evidence_tags: list[dict[str, typing.Any]]
+    directly_verifiable: bool
+    unambiguously_attributed: bool

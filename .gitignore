@@ -45,3 +45,7 @@ node_modules/
 # Zensical generated static site output and build cache
 /site/
 /.cache/
+
+# cite-check public benchmark downloaded corpora and run reports.
+/.benchmark-cache/
+/.benchmark-runs/

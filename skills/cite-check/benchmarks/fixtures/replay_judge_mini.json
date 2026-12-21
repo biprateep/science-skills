@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "dataset": "scifact_mini",
+  "responses": {
+    "1:1001": {
+      "verdict": "SUPPORTS",
+      "evidence_tags": [[1, 2, 2], [1, 2, 3]],
+      "quotes": [
+        "In a double-blind crossover trial of 120 participants, a 200 mg morning dose reduced spatial working memory reaction time by 14 percent relative to placebo.",
+        "Accuracy on the n-back task improved significantly in the caffeine cohort without elevating self-reported anxiety scores."
+      ],
+      "note": "Sentences [1,2,2] and [1,2,3] directly report improved reaction time and n-back accuracy without elevated anxiety after 200 mg caffeine.",
+      "usage": {"input_tokens": 310, "output_tokens": 58, "latency_ms": 14.2}
+    },
+    "2:1002": {
+      "verdict": "CONTRADICTS",
+      "evidence_tags": [[1, 2, 2], [1, 2, 3]],
+      "quotes": [
+        "Time-domain thermoreflectance measurements on 50 nm films revealed an in-plane thermal conductivity of 410 W/mK at 300 Kelvin.",
+        "Introducing 2 percent carbon substitutional defects decreased thermal conductivity by 38 percent due to enhanced phonon scattering."
+      ],
+      "note": "The paper reports 410 W/mK pristine conductivity and states that 2 percent carbon defects decreased thermal conductivity by 38 percent rather than increasing it.",
+      "usage": {"input_tokens": 305, "output_tokens": 64, "latency_ms": 15.8}
+    },
+    "3:1003": {
+      "verdict": "SUPPORTS",
+      "evidence_tags": [[1, 2, 2], [1, 2, 3]],
+      "quotes": [
+        "Watchful waiting for 48 hours in children older than two years with mild unilateral symptoms reduced overall antibiotic use by 52 percent.",
+        "Complication rates including mastoiditis did not differ significantly between immediate amoxicillin therapy and watchful waiting."
+      ],
+      "note": "Sentences [1,2,2] and [1,2,3] confirm a 52 percent reduction in antibiotic use with no significant increase in mastoiditis complications.",
+      "usage": {"input_tokens": 300, "output_tokens": 54, "latency_ms": 13.5}
+    },
+    "3:1006": {
+      "verdict": "UNSUPPORTED",
+      "evidence_tags": [],
+      "quotes": [],
+      "note": "This abstract evaluates cold-water immersion for marathon runner muscle soreness and does not discuss pediatric otitis media or antibiotic use.",
+      "usage": {"input_tokens": 295, "output_tokens": 41, "latency_ms": 11.4}
+    },
+    "4:1003": {
+      "verdict": "CONTRADICTS",
+      "evidence_tags": [[1, 2, 4]],
+      "quotes": [
+        "Parent satisfaction scores were comparable across both treatment arms at day fourteen."
+      ],
+      "note": "Sentence [1,2,4] states parent satisfaction scores were comparable across both treatment arms rather than substantially higher for immediate amoxicillin.",
+      "usage": {"input_tokens": 298, "output_tokens": 49, "latency_ms": 12.6}
+    },
+    "5:1004": {
+      "verdict": "CONTRADICTS",
+      "evidence_tags": [[1, 2, 3]],
+      "quotes": [
+        "However, geomagnetic storm intensity correlated far more strongly with southward interplanetary magnetic field orientation than with bulk flow speed alone."
+      ],
+      "note": "Sentence [1,2,3] directly contradicts the claim, stating storm intensity correlated far more strongly with southward magnetic field orientation than bulk flow speed.",
+      "usage": {"input_tokens": 302, "output_tokens": 52, "latency_ms": 12.9}
+    },
+    "6:1005": {
+      "verdict": "SUPPORTS",
+      "evidence_tags": [[1, 2, 2], [1, 2, 3]],
+      "quotes": [
+        "Across six temperate agricultural sites monitored for five years, no-till plots planted with cereal rye cover crops increased bacterial Shannon diversity by 18 percent.",
+        "Arbuscular mycorrhizal fungal biomass rose by 27 percent in no-till plots compared with conventional moldboard plowing."
+      ],
+      "note": "Sentences [1,2,2] and [1,2,3] report an 18 percent increase in bacterial diversity and a 27 percent rise in arbuscular mycorrhizal fungal biomass.",
+      "usage": {"input_tokens": 312, "output_tokens": 56, "latency_ms": 14.0}
+    },
+    "7:1005": {
+      "verdict": "UNSUPPORTED",
+      "evidence_tags": [],
+      "quotes": [],
+      "note": "The abstract reports bacterial diversity, fungal biomass, and grain yield under no-till cover cropping but makes no mention of nitrogen fertilizer runoff.",
+      "usage": {"input_tokens": 304, "output_tokens": 42, "latency_ms": 11.8}
+    },
+    "8:1006": {
+      "verdict": "CONTRADICTS",
+      "evidence_tags": [[1, 2, 3], [1, 2, 4]],
+      "quotes": [
+        "Serum creatine kinase concentrations at 48 hours showed no statistically significant reduction compared with passive rest.",
+        "Long-term hypertrophy adaptations were not evaluated in this single-bout protocol."
+      ],
+      "note": "Sentence [1,2,3] contradicts the claim of reduced 48-hour serum creatine kinase, and sentence [1,2,4] states long-term hypertrophy was not evaluated.",
+      "usage": {"input_tokens": 308, "output_tokens": 55, "latency_ms": 13.7}
+    }
+  }
+}

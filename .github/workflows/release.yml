@@ -1,17 +1,32 @@
 name: Release
 
 # Pushing a tag of the form vMAJOR.MINOR.PATCH automatically creates a
-# GitHub release with auto-generated notes. See VERSIONING.md.
+# GitHub release with auto-generated notes and runs the cite-check public
+# benchmark suite (Track A HALLMARK v1.2 + Track B SciFact retrieval),
+# attaching versioned run.json and report.md receipts to the release.
+# See VERSIONING.md and skills/cite-check/benchmarks/README.md.
 on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      hallmark_slice:
+        description: "HALLMARK v1.2 slice for Track A (smoke, dev, or full)"
+        required: false
+        default: "dev"
+        type: choice
+        options:
+          - smoke
+          - dev
+          - full
 
 permissions:
   contents: write
 
 jobs:
   release:
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - name: Create GitHub release
@@ -27,3 +42,103 @@ jobs:
             --title "$GITHUB_REF_NAME" \
             --verify-tag \
             --generate-notes
+
+  cite-check-benchmarks:
+    name: Cite-check release benchmarks
+    needs: [release]
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CITE_CHECK_KEYRING: file
+      PYTHONHASHSEED: '0'
+      ADS_API_TOKEN: ''
+      ADS_DEV_KEY: ''
+      ADS_TOKEN: ''
+      GITHUB_TOKEN: ''
+      GH_TOKEN: ''
+      CITE_CHECK_MAILTO: ${{ vars.CITE_CHECK_MAILTO || 'science-skills-ci@users.noreply.github.com' }}
+      OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Isolate citation cache and benchmark directories
+        run: |
+          printf 'CITE_CHECK_CACHE=%s/citation-cache\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'XDG_CONFIG_HOME=%s/citation-config\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'CITE_CHECK_BENCHMARK_CACHE=%s/benchmark-cache\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Install cite-check runtime dependencies
+        run: python -m pip install -r skills/cite-check/mcp/requirements.txt
+      - name: Run offline benchmark self-tests (zero network, zero skips)
+        run: >-
+          timeout --signal=TERM --kill-after=10s 120s
+          python -m unittest discover
+          -s skills/cite-check/benchmarks/tests -p 'test_*.py' -v
+      - name: Fetch public benchmark datasets (HALLMARK v1.2 & SciFact)
+        run: |
+          timeout --signal=TERM --kill-after=10s 180s \
+            python skills/cite-check/benchmarks/cli.py fetch hallmark_v1.2
+          timeout --signal=TERM --kill-after=10s 180s \
+            python skills/cite-check/benchmarks/cli.py fetch scifact
+      - name: Run Track B deterministic retrieval & coordinate-tag benchmark (SciFact full dev)
+        run: >-
+          timeout --signal=TERM --kill-after=10s 180s
+          python skills/cite-check/benchmarks/cli.py run-b
+          --dataset scifact --slice full --stage retrieval
+          --output-dir .benchmark-runs
+      - name: Run Track A reference existence benchmark (HALLMARK v1.2)
+        continue-on-error: true
+        id: track_a
+        env:
+          HALLMARK_SLICE: ${{ inputs.hallmark_slice || 'dev' }}
+        run: >-
+          timeout --signal=TERM --kill-after=10s 1200s
+          python skills/cite-check/benchmarks/cli.py run-a
+          --dataset hallmark_v1.2 --slice "$HALLMARK_SLICE"
+          --output-dir .benchmark-runs
+      - name: Stage versioned benchmark receipts and write job summary
+        env:
+          RELEASE_LABEL: ${{ github.ref_name }}
+        run: |
+          mkdir -p .benchmark-release-assets
+          {
+            echo "## cite-check Benchmarks ($RELEASE_LABEL)"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          scifact_dir="$(find .benchmark-runs -maxdepth 1 -type d -name '*-track_b-scifact-*' | sort | tail -n 1)"
+          if [[ -n "$scifact_dir" ]]; then
+            cp "$scifact_dir/run.json" ".benchmark-release-assets/cite-check-scifact-${RELEASE_LABEL}-run.json"
+            cp "$scifact_dir/report.md" ".benchmark-release-assets/cite-check-scifact-${RELEASE_LABEL}-report.md"
+            cat "$scifact_dir/report.md" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          hallmark_dir="$(find .benchmark-runs -maxdepth 1 -type d -name '*-track_a-hallmark_v1.2-*' | sort | tail -n 1)"
+          if [[ -n "$hallmark_dir" ]]; then
+            cp "$hallmark_dir/run.json" ".benchmark-release-assets/cite-check-hallmark-${RELEASE_LABEL}-run.json"
+            cp "$hallmark_dir/report.md" ".benchmark-release-assets/cite-check-hallmark-${RELEASE_LABEL}-report.md"
+            cat "$hallmark_dir/report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "> **Note:** Track A (HALLMARK v1.2) did not complete (live registry outage or timeout); Track B receipt is attached." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload benchmark workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cite-check-benchmarks-${{ github.ref_name }}
+          path: .benchmark-release-assets/
+          retention-days: 90
+      - name: Attach benchmark receipts to GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          assets=(.benchmark-release-assets/*)
+          if [[ "${#assets[@]}" -gt 0 ]]; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          fi
