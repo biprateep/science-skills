@@ -352,6 +352,74 @@ describe_profile_path() {
     printf '%s' "$desc"
 }
 
+profile_last_updated() {
+    local dir="$1"
+    if [ -e "$dir/.git" ] \
+            && git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        git -C "$dir" log -1 --format='%cs (%cr)' 2>/dev/null || true
+        return 0
+    fi
+    if [ -d "$dir" ] && command -v python3 >/dev/null 2>&1; then
+        python3 - "$dir" <<'PY' 2>/dev/null || true
+import datetime, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+latest = root.stat().st_mtime
+for p in root.rglob("*"):
+    try:
+        m = p.stat().st_mtime
+    except OSError:
+        continue
+    if m > latest:
+        latest = m
+print(datetime.datetime.fromtimestamp(latest).strftime("%Y-%m-%d"))
+PY
+    fi
+}
+
+print_existing_profile_status() {
+    local path="$1"
+    local loc="$path"
+    if [ -L "$path" ]; then
+        loc="$path -> $(readlink "$path")"
+    fi
+    echo "    We already have your profile here: $loc"
+    local origin=""
+    origin="$(profile_origin_url "$path")"
+    local updated=""
+    updated="$(profile_last_updated "$path")"
+    if [ -n "$origin" ]; then
+        echo "    synced with: $origin${updated:+ (last updated: $updated)}"
+    elif [ -e "$path/.git" ] \
+            && git -C "$path" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        echo "    local git repo (no remote)${updated:+ (last updated: $updated)}"
+    elif [ -n "$updated" ]; then
+        echo "    local directory (last updated: $updated)"
+    else
+        echo "    local directory"
+    fi
+}
+
+backup_existing_path() {
+    local path="$1"
+    if [ ! -e "$path" ] && [ ! -L "$path" ]; then
+        return 0
+    fi
+    if [ -L "$path" ]; then
+        rm -f "$path"
+        return 0
+    fi
+    local stamp=""
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    local bak="${path}.bak-${stamp}"
+    local n=1
+    while [ -e "$bak" ] || [ -L "$bak" ]; do
+        bak="${path}.bak-${stamp}-${n}"
+        n=$((n + 1))
+    done
+    mv "$path" "$bak"
+    echo "    backed up previous profile: $path -> $bak"
+}
+
 expand_tilde() {
     case "$1" in
         "~")   printf '%s' "$HOME" ;;
@@ -535,26 +603,43 @@ configure_profile() {
         return
     fi
 
-    if [ -z "$source" ] && [ -d "$SHARED_PROFILE" ]; then
-        echo "    configured: $(describe_profile_path "$SHARED_PROFILE")"
-        sync_git_voice_profile "$SHARED_PROFILE" "$branch"
-        if [ "$DRY_RUN" != 1 ] && [ -z "${CO_WRITER_PROFILE_DIR:-}" ] \
-                && [ ! -e "$store_profile" ] && [ ! -L "$store_profile" ] \
-                && { is_shared_profile "$SHARED_PROFILE" || has_voice_profile "$SHARED_PROFILE"; }; then
-            link_cowriter_to "$SHARED_PROFILE" "$store_profile"
-        fi
-        if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
-        echo "    (already configured — skipped prompt; to switch repos, move $SHARED_PROFILE aside and rerun with --profile <dir|git-url>)"
-        return
+    local existing_dir=""
+    local existing_is_shared=0
+    if [ -d "$SHARED_PROFILE" ]; then
+        existing_dir="$SHARED_PROFILE"
+        existing_is_shared=1
+    elif has_voice_profile "$target"; then
+        existing_dir="$target"
     fi
 
-    if [ -z "$source" ] && has_voice_profile "$target"; then
-        echo "    configured: $(describe_profile_path "$target")"
-        sync_git_voice_profile "$target" "$branch"
-        if [ "$target" = "$store_profile" ]; then adopt_shared_profile "$target"; fi
-        if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
-        echo "    (already configured — skipped prompt; to switch repos, move $target aside and rerun with --profile <dir|git-url>)"
-        return
+    if [ -z "$source" ] && [ -n "$existing_dir" ]; then
+        print_existing_profile_status "$existing_dir"
+        if [ "$DRY_RUN" != 1 ] && [ -t 0 ]; then
+            echo "    Press Enter to use the same profile and pull in the latest changes,"
+            printf '    else provide a local path / git repo URL: '
+            ask_tty -r source || source=""
+            if [ -n "$source" ] && is_git_url "$source" && [ -z "$branch" ]; then
+                printf '    branch (Enter for repo default): '
+                ask_tty -r branch || branch=""
+            fi
+        fi
+        if [ -z "$source" ]; then
+            sync_git_voice_profile "$existing_dir" "$branch"
+            if [ "$existing_is_shared" = 1 ]; then
+                if [ "$DRY_RUN" != 1 ] && [ -z "${CO_WRITER_PROFILE_DIR:-}" ] \
+                        && [ ! -e "$store_profile" ] && [ ! -L "$store_profile" ] \
+                        && { is_shared_profile "$SHARED_PROFILE" || has_voice_profile "$SHARED_PROFILE"; }; then
+                    link_cowriter_to "$SHARED_PROFILE" "$store_profile"
+                fi
+            elif [ "$existing_dir" = "$store_profile" ]; then
+                adopt_shared_profile "$existing_dir"
+            fi
+            if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
+            if [ "$DRY_RUN" != 1 ] && [ ! -t 0 ]; then
+                echo "    (non-interactive — kept current profile; pass --profile <dir|git-url> to switch)"
+            fi
+            return
+        fi
     fi
 
     if [ "$DRY_RUN" = 1 ]; then
@@ -564,11 +649,18 @@ configure_profile() {
                 existing_origin="$(profile_origin_url "$SHARED_PROFILE")"
                 if [ -n "$existing_origin" ] \
                         && [ "$(normalize_git_url "$existing_origin")" = "$(normalize_git_url "$source")" ]; then
+                    print_existing_profile_status "$SHARED_PROFILE"
                     sync_git_voice_profile "$SHARED_PROFILE" "$branch"
                 else
+                    if [ -e "$SHARED_PROFILE" ] && [ ! -L "$SHARED_PROFILE" ]; then
+                        echo "    [dry-run] would back up existing $SHARED_PROFILE"
+                    fi
                     echo "    [dry-run] would clone $source${branch:+ (branch $branch)} to $SHARED_PROFILE"
                 fi
             else
+                if [ -e "$SHARED_PROFILE" ] && [ ! -L "$SHARED_PROFILE" ]; then
+                    echo "    [dry-run] would back up existing $SHARED_PROFILE"
+                fi
                 echo "    [dry-run] would link $SHARED_PROFILE -> $(expand_tilde "$source")"
             fi
         elif [ "$COWRITER_SELECTED" = 1 ]; then
@@ -620,40 +712,33 @@ configure_profile() {
             existing_origin="$(profile_origin_url "$SHARED_PROFILE")"
             if [ -n "$existing_origin" ] \
                     && [ "$(normalize_git_url "$existing_origin")" = "$(normalize_git_url "$source")" ]; then
-                echo "    configured: $(describe_profile_path "$SHARED_PROFILE")"
+                print_existing_profile_status "$SHARED_PROFILE"
                 sync_git_voice_profile "$SHARED_PROFILE" "$branch"
                 link_cowriter_to "$SHARED_PROFILE" "$store_profile"
                 if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
                 return
             fi
-            local current_desc=""
-            current_desc="$(describe_profile_path "$SHARED_PROFILE")"
-            VOICE_ERROR="$SHARED_PROFILE already exists ($current_desc); move or remove it before cloning $source"
-            echo "    error: $VOICE_ERROR" >&2
-            echo "    to replace it: mv \"$SHARED_PROFILE\" \"$SHARED_PROFILE.bak\" && bash scripts/install.sh --profile \"$source\"" >&2
-            VOICE_FAILED=1
-            return
-        fi
-        if [ -e "$store_profile" ] && [ ! -L "$store_profile" ] \
-                && [ -z "${CO_WRITER_PROFILE_DIR:-}" ]; then
-            local current_desc=""
-            current_desc="$(describe_profile_path "$store_profile")"
-            VOICE_ERROR="$store_profile already exists ($current_desc); move or remove it before cloning $source"
-            echo "    error: $VOICE_ERROR" >&2
-            echo "    to replace it: mv \"$store_profile\" \"$store_profile.bak\" && bash scripts/install.sh --profile \"$source\"" >&2
-            VOICE_FAILED=1
-            return
         fi
         mkdir -p "$(dirname "$SHARED_PROFILE")"
+        local staging=""
+        staging="$(dirname "$SHARED_PROFILE")/.profile-staging.$$"
+        rm -rf "$staging"
         local clone_args=(clone)
         [ -n "$branch" ] && clone_args+=(--branch "$branch")
-        clone_args+=("$source" "$SHARED_PROFILE")
+        clone_args+=("$source" "$staging")
         if git "${clone_args[@]}"; then
+            backup_existing_path "$SHARED_PROFILE"
+            mv "$staging" "$SHARED_PROFILE"
             echo "    cloned: $source -> $SHARED_PROFILE"
+            if [ -z "${CO_WRITER_PROFILE_DIR:-}" ] \
+                    && [ -e "$store_profile" ] && [ ! -L "$store_profile" ]; then
+                backup_existing_path "$store_profile"
+            fi
             link_cowriter_to "$SHARED_PROFILE" "$store_profile"
             if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
         else
-            VOICE_ERROR="git clone failed for $source -> $SHARED_PROFILE"
+            rm -rf "$staging"
+            VOICE_ERROR="git clone failed for $source -> $SHARED_PROFILE (previous profile left untouched)"
             VOICE_FAILED=1
         fi
     else
@@ -664,28 +749,23 @@ configure_profile() {
             VOICE_FAILED=1
             return
         fi
-        if [ -e "$SHARED_PROFILE" ] && [ ! -L "$SHARED_PROFILE" ]; then
-            if [ "$(real_dir "$SHARED_PROFILE")" = "$(real_dir "$source")" ]; then
-                echo "    configured: $(describe_profile_path "$SHARED_PROFILE")"
-                sync_git_voice_profile "$SHARED_PROFILE" "$branch"
-                link_cowriter_to "$SHARED_PROFILE" "$store_profile"
-                if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
-                return
-            fi
-            local current_desc=""
-            current_desc="$(describe_profile_path "$SHARED_PROFILE")"
-            VOICE_ERROR="$SHARED_PROFILE already exists ($current_desc); move or remove it before linking $source"
-            echo "    error: $VOICE_ERROR" >&2
-            echo "    to replace it: mv \"$SHARED_PROFILE\" \"$SHARED_PROFILE.bak\" && bash scripts/install.sh --profile \"$source\"" >&2
-            VOICE_FAILED=1
+        if [ -e "$SHARED_PROFILE" ] \
+                && [ "$(real_dir "$SHARED_PROFILE")" = "$(real_dir "$source")" ]; then
+            print_existing_profile_status "$SHARED_PROFILE"
+            sync_git_voice_profile "$SHARED_PROFILE" "$branch"
+            link_cowriter_to "$SHARED_PROFILE" "$store_profile"
+            if [ "$COWRITER_SELECTED" = 1 ]; then show_voice_profile; fi
             return
         fi
+        backup_existing_path "$SHARED_PROFILE"
         mkdir -p "$(dirname "$SHARED_PROFILE")"
         ln -sfn "$(real_dir "$source")" "$SHARED_PROFILE"
         echo "    linked: $(describe_profile_path "$SHARED_PROFILE")"
         if [ "$COWRITER_SELECTED" = 1 ]; then
             if [ -n "${CO_WRITER_PROFILE_DIR:-}" ]; then
                 echo "    CO_WRITER_PROFILE_DIR is set to $CO_WRITER_PROFILE_DIR; linking default $store_profile"
+            elif [ -e "$store_profile" ] && [ ! -L "$store_profile" ]; then
+                backup_existing_path "$store_profile"
             fi
             if python3 "$COWRITER_SCRIPT" init --link "$source" | sed 's/^/    /'; then
                 :

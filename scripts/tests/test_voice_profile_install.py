@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import os
 import pathlib
+import pty
+import select
 import subprocess
 import sys
+import time
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 INSTALL_SH = REPO_ROOT / "scripts" / "install.sh"
@@ -309,7 +312,8 @@ def test_install_clones_shared_profile_for_every_skill(
     # A rerun finds the shared profile and syncs it in place.
     again = _run_install([], env)
     assert again.returncode == 0, again.stdout + again.stderr
-    assert f"configured: {shared}" in again.stdout
+    assert f"We already have your profile here: {shared}" in again.stdout
+    assert f"synced with: file://{origin} (last updated:" in again.stdout
 
 
 def test_reinstall_moves_old_clone_to_shared_location(
@@ -412,6 +416,49 @@ def test_deep_review_only_install_links_profile_without_touching_others(
     assert not (claude_skills / "cite-check").exists()
 
 
+def _run_install_tty(
+    args: list[str],
+    env: dict[str, str],
+    responses: list[tuple[str, str]],
+) -> tuple[int, str]:
+    """Runs scripts/install.sh in a real PTY and replies to expected prompts."""
+    master_fd, slave_fd = pty.openpty()
+    proc = subprocess.Popen(
+        ["bash", str(INSTALL_SH), "--skill", "co-writer", "--skip-mcp", *args],
+        env=env,
+        stdin=slave_fd,
+        stdout=slave_fd,
+        stderr=slave_fd,
+        start_new_session=True,
+        close_fds=True,
+    )
+    os.close(slave_fd)
+    chunks: list[bytes] = []
+    pending = list(responses)
+    deadline = time.monotonic() + 30.0
+    try:
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([master_fd], [], [], 0.2)
+            if ready:
+                try:
+                    data = os.read(master_fd, 4096)
+                except OSError:
+                    break
+                if not data:
+                    break
+                chunks.append(data)
+                text = b"".join(chunks).decode("utf-8", errors="replace")
+                while pending and pending[0][0] in text:
+                    _, reply = pending.pop(0)
+                    os.write(master_fd, reply.encode("utf-8"))
+            elif proc.poll() is not None:
+                break
+        rc = proc.wait(timeout=10)
+    finally:
+        os.close(master_fd)
+    return rc, b"".join(chunks).decode("utf-8", errors="replace")
+
+
 def test_reinstall_reports_origin_relinks_cowriter_and_matches_ssh_https(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -426,15 +473,16 @@ def test_reinstall_reports_origin_relinks_cowriter_and_matches_ssh_https(
     store_profile = pathlib.Path(env["CO_WRITER_HOME"]) / "profile"
     assert store_profile.is_symlink()
 
-    # Remove the co-writer symlink; plain reinstall must report the origin,
-    # explain why it skipped prompting, and recreate the symlink.
+    # Remove the co-writer symlink; plain reinstall must report the origin
+    # and last-updated timestamp, and recreate the symlink.
     store_profile.unlink()
     rerun = _run_install([], env)
     assert rerun.returncode == 0, rerun.stdout + rerun.stderr
     assert store_profile.is_symlink()
     assert store_profile.resolve() == shared.resolve()
-    assert f"origin: file://{origin}" in rerun.stdout
-    assert "already configured — skipped prompt" in rerun.stdout
+    assert f"We already have your profile here: {shared}" in rerun.stdout
+    assert f"synced with: file://{origin} (last updated:" in rerun.stdout
+    assert "non-interactive — kept current profile" in rerun.stdout
     assert (
         f"Private profile: {shared} (origin: file://{origin})" in rerun.stdout
     )
@@ -469,26 +517,112 @@ def test_reinstall_reports_origin_relinks_cowriter_and_matches_ssh_https(
     assert "would clone" not in dry_https.stdout
 
 
-def test_profile_conflict_reports_existing_origin_and_omits_misleading_summary(
+def test_switching_profile_backs_up_old_and_preserves_on_clone_failure(
     tmp_path: pathlib.Path,
 ) -> None:
-    """Conflicting --profile shows existing origin, mv hint, and clean error."""
+    """Switching profiles backs up the old dir; failed clones touch nothing."""
     env = _isolated_env(tmp_path)
     origin_a = tmp_path / "profile-a"
     origin_b = tmp_path / "profile-b"
     _init_shared_profile_repo(origin_a)
     _init_shared_profile_repo(origin_b)
+    (origin_b / "co-writer" / "core" / "voice-profile.md").write_text(
+        "# Core\n**Version:** 0.9.0\n", encoding="utf-8"
+    )
+    subprocess.run(
+        ["git", "-C", str(origin_b), "commit", "-am", "bump to 0.9.0"],
+        check=True,
+    )
 
     first = _run_install(["--profile", f"file://{origin_a}"], env)
     assert first.returncode == 0, first.stdout + first.stderr
+    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
 
-    conflict = _run_install(["--profile", f"file://{origin_b}"], env)
-    assert conflict.returncode != 0
-    assert f"origin: file://{origin_a}" in conflict.stderr
-    assert "to replace it: mv" in conflict.stderr
-    assert "Private profile setup did not finish:" in conflict.stderr
-    assert "already exists" in conflict.stderr
-    assert "Co-Writer voice profile:" not in conflict.stdout
+    # Switching to a broken URL must fail cleanly without touching existing.
+    bad = _run_install(
+        ["--profile", f"file://{tmp_path / 'does-not-exist'}"], env
+    )
+    assert bad.returncode != 0
+    assert "previous profile left untouched" in bad.stderr
+    assert "Co-Writer voice profile:" not in bad.stdout
+    assert "0.5.0" in (
+        shared / "co-writer" / "core" / "voice-profile.md"
+    ).read_text(encoding="utf-8")
+
+    # Switching to a valid new repo backs up the old dir and activates the new.
+    switched = _run_install(["--profile", f"file://{origin_b}"], env)
+    assert switched.returncode == 0, switched.stdout + switched.stderr
+    assert "backed up previous profile:" in switched.stdout
+    assert "0.9.0" in switched.stdout
+    assert "0.9.0" in (
+        shared / "co-writer" / "core" / "voice-profile.md"
+    ).read_text(encoding="utf-8")
+    backups = list(shared.parent.glob(f"{shared.name}.bak-*"))
+    assert len(backups) == 1
+    assert "0.5.0" in (
+        backups[0] / "co-writer" / "core" / "voice-profile.md"
+    ).read_text(encoding="utf-8")
+
+
+def test_interactive_tty_prompts_to_keep_and_pull_or_switch_profile(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Interactive TTY shows repo + last updated; Enter pulls; path switches."""
+    env = _isolated_env(tmp_path)
+    origin_a = tmp_path / "profile-a"
+    origin_b = tmp_path / "profile-b"
+    _init_shared_profile_repo(origin_a)
+    _init_shared_profile_repo(origin_b)
+    (origin_b / "co-writer" / "core" / "voice-profile.md").write_text(
+        "# Core\n**Version:** 0.8.0\n", encoding="utf-8"
+    )
+    subprocess.run(
+        ["git", "-C", str(origin_b), "commit", "-am", "voice 0.8.0"],
+        check=True,
+    )
+
+    first = _run_install(["--profile", f"file://{origin_a}"], env)
+    assert first.returncode == 0, first.stdout + first.stderr
+    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+
+    # Advance upstream origin_a to 0.6.0, then press Enter at the TTY prompt.
+    (origin_a / "co-writer" / "core" / "voice-profile.md").write_text(
+        "# Core\n**Version:** 0.6.0\n", encoding="utf-8"
+    )
+    subprocess.run(
+        ["git", "-C", str(origin_a), "commit", "-am", "voice 0.6.0"],
+        check=True,
+    )
+    rc_keep, out_keep = _run_install_tty(
+        [],
+        env,
+        [("else provide a local path / git repo URL:", "\n")],
+    )
+    assert rc_keep == 0, out_keep
+    assert f"We already have your profile here: {shared}" in out_keep
+    assert f"synced with: file://{origin_a} (last updated:" in out_keep
+    assert (
+        "Press Enter to use the same profile and pull in the latest changes,"
+        in out_keep
+    )
+    assert "synced:" in out_keep
+    assert "0.6.0" in out_keep
+
+    # Enter origin_b at the TTY prompt to switch repos seamlessly.
+    rc_switch, out_switch = _run_install_tty(
+        [],
+        env,
+        [
+            ("else provide a local path / git repo URL:", f"file://{origin_b}\n"),
+            ("branch (Enter for repo default):", "\n"),
+        ],
+    )
+    assert rc_switch == 0, out_switch
+    assert "backed up previous profile:" in out_switch
+    assert "0.8.0" in out_switch
+    assert "0.8.0" in (
+        shared / "co-writer" / "core" / "voice-profile.md"
+    ).read_text(encoding="utf-8")
 
 
 def test_noninteractive_fresh_install_and_hypothesis_gen_profile(
