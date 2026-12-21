@@ -8,8 +8,12 @@ import json
 import pathlib
 import re
 import sys
-import tomllib
 from typing import Any
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    tomllib = None  # type: ignore[assignment]
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
 SKILL_DIR = REPO_ROOT / "skills" / "skill-update"
@@ -245,11 +249,55 @@ def test_workspaces_signal_and_proposal_schemas() -> None:
     _check_required_and_enums(_sample_proposal(), prop_schema)
 
 
+def _parse_redaction_toml_fallback(raw_text: str) -> dict[str, Any]:
+    """Minimal parser for redaction_rules.toml on Python 3.10 without tomli."""
+    parsed: dict[str, Any] = {}
+    current_rule: dict[str, Any] | None = None
+    for line_no, raw_line in enumerate(raw_text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line == "[[rules]]":
+            current_rule = {}
+            parsed.setdefault("rules", []).append(current_rule)
+            continue
+        if "=" not in line:
+            raise ValueError(
+                f"Unsupported TOML line {line_no} in redaction_rules.toml: "
+                f"{line!r}"
+            )
+        key, raw_value = line.split("=", 1)
+        key = key.strip()
+        raw_value = raw_value.strip()
+        value = json.loads(raw_value)
+        target = current_rule if current_rule is not None else parsed
+        target[key] = value
+    return parsed
+
+
+def _load_toml(path: pathlib.Path) -> dict[str, Any]:
+    raw_text = path.read_text(encoding="utf-8")
+    if tomllib is not None:
+        return tomllib.loads(raw_text)
+    for mod_name in ("tomli", "tomlkit"):
+        try:
+            mod = __import__(mod_name)
+        except ModuleNotFoundError:
+            continue
+        if hasattr(mod, "loads"):
+            return dict(mod.loads(raw_text))
+        if hasattr(mod, "parse"):
+            return dict(mod.parse(raw_text))
+    return _parse_redaction_toml_fallback(raw_text)
+
+
 def test_redaction_rules_toml_scrubs_all_forbidden_patterns() -> None:
     """Validates redaction_rules.toml compiles into one single-pass regex."""
     rules_path = SKILL_DIR / "assets" / "redaction_rules.toml"
-    with rules_path.open("rb") as handle:
-        parsed = tomllib.load(handle)
+    raw_text = rules_path.read_text(encoding="utf-8")
+    parsed = _load_toml(rules_path)
+    if tomllib is not None:
+        assert _parse_redaction_toml_fallback(raw_text) == parsed
     assert parsed.get("schema_version") == "1.0.0"
     rules = parsed.get("rules")
     assert isinstance(rules, list) and len(rules) >= 10
