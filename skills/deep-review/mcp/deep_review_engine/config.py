@@ -32,12 +32,64 @@ VALID_EXECUTION_MODES: tuple[str, ...] = (
     "hybrid",
 )
 VALID_CITE_POLICIES: tuple[str, ...] = ("exploratory", "submission-ready")
+VALID_REVIEW_FORMATS: tuple[str, ...] = (
+    "default",
+    "technical_ledger",
+    "custom",
+)
 
 DEFAULT_MODE = "standard"
 DEFAULT_DOC_TYPE = "paper"
 DEFAULT_EXECUTION_MODE = "hybrid"
 DEFAULT_CITE_POLICY = "exploratory"
+DEFAULT_REVIEW_FORMAT = "default"
 DEFAULT_EFFORT = "medium"
+
+OVERVIEW_SCORE_SCALE: tuple[tuple[int, str, str], ...] = (
+    (
+        6,
+        "Groundbreaking — Direct Accept",
+        "Groundbreaking contribution with sound science; ready for direct "
+        "acceptance.",
+    ),
+    (
+        5,
+        "Strong — Accept",
+        "Solid, well-executed paper that looks good and can be accepted as-is.",
+    ),
+    (
+        4,
+        "Accept with Minor Changes",
+        "Sound paper with clear value; ready to accept after localized minor "
+        "revisions.",
+    ),
+    (
+        3,
+        "Potential — Major Changes Required",
+        "Paper has genuine potential, but substantive methodological, "
+        "statistical, or validation issues must be addressed.",
+    ),
+    (
+        2,
+        "Sound Core Idea — Complete Overhaul Needed",
+        "The paper is alright in essence, but execution, framing, or evidence "
+        "requires a complete overhaul.",
+    ),
+    (
+        1,
+        "Reject Outright",
+        "Fundamentally flawed science, irredeemable validity errors, or lack "
+        "of meaningful novelty.",
+    ),
+)
+
+CONFIDENCE_LEVELS: dict[int, str] = {
+    5: "Very High",
+    4: "High",
+    3: "Moderate",
+    2: "Low",
+    1: "Very Low",
+}
 
 DEFAULT_DPI = 160
 DEFAULT_MAX_VISUAL_IMAGES = 24

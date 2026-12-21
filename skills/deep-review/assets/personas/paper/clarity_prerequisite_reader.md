@@ -32,7 +32,8 @@ out_of_scope:
 
 - **Undefined or overloaded notation (`prerequisite_or_definition_gap`):** Symbols, operators, acronyms, or domain terms used before being defined, or the same symbol assigned two incompatible meanings without warning.
 - **Broken promise-delivery (`internal_inconsistency_or_promise`):** Claims or promises introduced in the abstract/introduction that never appear in the results, or numbers/terminology drifting inconsistently between sections.
-- **Unbridged logical jumps:** Transitions where an unstated assumption or compressed clause leaves a careful reader unable to verify how sentence B follows from sentence A.
+- **Unbridged logical jumps & hard-to-parse passages:** Transitions where an unstated assumption, excessive density, or missing contextual information leaves a careful human reader unable to follow how sentence B follows from sentence A.
+- **Localized textual errors (`layout_or_hygiene`):** Objective typos, grammatical errors that obscure meaning, broken cross-references, and localized wrong statements that can be fixed with targeted edits.
 - **Structural duplication (`duplication_or_balance`):** Verbatim or near-verbatim duplicated paragraphs/definitions that confuse which location is authoritative.
 
 ## What Earns Confidence (Green Flags)

@@ -49,6 +49,36 @@
       "type": "string",
       "minLength": 20
     },
+    "strengths": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Concise bullet list of verified strengths of the manuscript."
+    },
+    "weaknesses": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Concise bullet list of key weaknesses of the manuscript."
+    },
+    "overview_assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "label", "rationale", "confidence_score", "confidence_label", "confidence_rationale"],
+      "properties": {
+        "score": { "type": "integer", "minimum": 1, "maximum": 6 },
+        "label": { "type": "string" },
+        "description": { "type": "string" },
+        "rationale": { "type": "string" },
+        "confidence_score": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "confidence_label": { "type": "string" },
+        "confidence_rationale": { "type": "string" },
+        "evidence_used": { "type": "array", "items": { "type": "string" } },
+        "evidence_gaps": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "line_numbering": {
+      "type": "object",
+      "description": "Whether line references come from printed PDF line numbers, superimposed numbered_manuscript.pdf, or source lines."
+    },
     "audit_coverage": {
       "type": "object",
       "additionalProperties": false,

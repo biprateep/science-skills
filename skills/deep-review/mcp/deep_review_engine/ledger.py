@@ -797,6 +797,8 @@ def apply_verifier_results(
         "unverified_gaps": list(unverified_gaps or []),
         "injection_warnings": _map_injection_warnings(dmap),
     }
+    if isinstance(dmap.get("line_numbering"), dict) and dmap["line_numbering"]:
+        ledger["line_numbering"] = dict(dmap["line_numbering"])
 
     rdir = persistence.ensure_run_dir(run_dir)
     persistence.locked_write_json(

@@ -166,9 +166,10 @@ def _build_round_1(
     default_doc_type: str,
     default_mode: str,
     default_exec_mode: str,
+    default_review_format: str,
     cli_profiles: dict[str, Any],
 ) -> dict[str, Any]:
-    """Builds Round 1: scope, operating mode, execution mode, saved profile."""
+    """Builds Round 1: scope, operating mode, execution mode, review format."""
     doc_opts = [
         _option(
             dtype,
@@ -254,42 +255,91 @@ def _build_round_1(
         },
     ]
 
-    profile_opts = [
+    format_opts = [
         _option(
-            "fresh",
-            "Configure fresh for this review",
-            description="Choose personas and backends interactively.",
-            config_patch={"saved_profile": None},
-            recommended=True,
-        )
+            "default",
+            "Default Referee Report",
+            description=(
+                "Short summary (about, strengths, weaknesses), 6-level "
+                "descriptive score + evidence-based confidence, thematic "
+                "Major Concerns, and localized Minor Concerns with section "
+                "and line numbers."
+            ),
+            config_patch={"review_format": "default"},
+            recommended=(default_review_format == "default"),
+        ),
+        _option(
+            "custom",
+            "Custom Review Format (describe your preferred layout)",
+            description=(
+                "Type your desired sections/structure directly (or pass "
+                "overrides.custom_format_instructions)."
+            ),
+            config_patch={"review_format": "custom"},
+            recommended=(default_review_format == "custom"),
+        ),
+        _option(
+            "technical_ledger",
+            "Technical Audit Ledger (Legacy Compact)",
+            description=(
+                "Finding-by-finding Claim-Evidence-Risk dump with inline "
+                "verifier disproof details."
+            ),
+            config_patch={"review_format": "technical_ledger"},
+            recommended=(default_review_format == "technical_ledger"),
+        ),
     ]
-    for prof_name, prof_val in sorted(cli_profiles.items()):
-        desc = (
-            str(prof_val.get("description", ""))
-            if isinstance(prof_val, dict)
-            else ""
-        )
-        profile_opts.append(
-            _option(
-                f"profile:{prof_name}",
-                f"Saved profile: {prof_name}",
-                description=desc or "Reusable backend preset from profile.yaml",
-                config_patch={"saved_profile": prof_name},
-                recommended=False,
-            )
-        )
     questions.append(
         {
-            "id": "saved_profile",
-            "question": "Use a saved CLI/panel profile or configure fresh?",
+            "id": "review_format",
+            "question": (
+                "What review output format should we use? (Pick default or "
+                "type your own format)"
+            ),
             "is_multi_select": False,
-            "options": _sort_recommended_first(profile_opts),
+            "options": _sort_recommended_first(format_opts),
         }
     )
 
+    if cli_profiles:
+        profile_opts = [
+            _option(
+                "fresh",
+                "Configure fresh for this review",
+                description="Choose personas and backends interactively.",
+                config_patch={"saved_profile": None},
+                recommended=True,
+            )
+        ]
+        for prof_name, prof_val in sorted(cli_profiles.items()):
+            desc = (
+                str(prof_val.get("description", ""))
+                if isinstance(prof_val, dict)
+                else ""
+            )
+            profile_opts.append(
+                _option(
+                    f"profile:{prof_name}",
+                    f"Saved profile: {prof_name}",
+                    description=(
+                        desc or "Reusable backend preset from profile.yaml"
+                    ),
+                    config_patch={"saved_profile": prof_name},
+                    recommended=False,
+                )
+            )
+        questions.append(
+            {
+                "id": "saved_profile",
+                "question": "Use a saved CLI/panel profile or configure fresh?",
+                "is_multi_select": False,
+                "options": _sort_recommended_first(profile_opts),
+            }
+        )
+
     return {
         "round": 1,
-        "title": "Scope, Mode & Execution",
+        "title": "Scope, Mode, Execution & Format",
         "questions": questions,
     }
 
@@ -329,25 +379,59 @@ def _build_round_2(
         )
 
     available_clis = _detect_available_cli_backends()
+    cli_auth_state: dict[str, tuple[bool, str, str]] = {}
+    if discover_live_models:
+        for cli_name in available_clis:
+            try:
+                cli_auth_state[cli_name] = discovery.probe_backend_auth(
+                    cli_name,
+                    timeout_seconds=3.0,
+                )
+            except Exception:  # noqa: BLE001
+                cli_auth_state[cli_name] = (
+                    True,
+                    "skipped",
+                    "auth probe unavailable",
+                )
+    ready_clis = [
+        name
+        for name in available_clis
+        if not discover_live_models
+        or cli_auth_state.get(name, (True, "ok", ""))[0]
+    ]
     backend_opts = [
         _option(
             "host_native",
             "Host-Native Subagents",
             description="Uses the current outer agent harness directly.",
             config_patch={"backends_add": "host_native"},
-            recommended=(not available_clis),
+            recommended=(not ready_clis),
         )
     ]
     for cli_name in ("agy", "claude", "codex"):
         installed = cli_name in available_clis
+        auth_ok, auth_status, auth_msg = cli_auth_state.get(
+            cli_name, (installed, "skipped", "")
+        )
+        if not installed:
+            suffix = " (not on PATH)"
+            desc = f"Nested {cli_name} worker subprocess."
+            is_rec = False
+        elif discover_live_models and not auth_ok:
+            suffix = f" (detected — {auth_status})"
+            desc = auth_msg or f"Nested {cli_name} CLI requires authentication."
+            is_rec = False
+        else:
+            suffix = " (detected)"
+            desc = f"Nested {cli_name} worker subprocess."
+            is_rec = True
         backend_opts.append(
             _option(
                 cli_name,
-                f"{cli_name} CLI"
-                + (" (detected)" if installed else " (not on PATH)"),
-                description=f"Nested {cli_name} worker subprocess.",
+                f"{cli_name} CLI{suffix}",
+                description=desc,
                 config_patch={"backends_add": cli_name},
-                recommended=installed,
+                recommended=is_rec,
             )
         )
     backend_opts.append(
@@ -527,10 +611,10 @@ def _build_round_3(
     scoring_opts = [
         _option(
             "evidence_first",
-            "Evidence-First Non-Scoring Ledger",
+            "Default 6-Level Descriptive Score + Confidence (Venue-Adaptable)",
             description=(
-                "No numeric score; focuses on verified Claim-Evidence-Risk "
-                "findings."
+                "Venue-agnostic 1-6 descriptive assessment and evidence-based "
+                "confidence without a fixed journal/conference rubric."
             ),
             config_patch={"include_scoring": False, "rubric": None},
             recommended=(default_scoring_mode != "opt_in_rubric"),
@@ -654,12 +738,18 @@ def get_review_questionnaire(
         defaults.get("citation_policy") or config.DEFAULT_CITE_POLICY
     )
     eff_scoring = str(defaults.get("scoring_mode") or "evidence_first")
+    eff_format = str(
+        defaults.get("review_format") or config.DEFAULT_REVIEW_FORMAT
+    ).lower()
+    if eff_format not in config.VALID_REVIEW_FORMATS:
+        eff_format = config.DEFAULT_REVIEW_FORMAT
 
     all_rounds = [
         _build_round_1(
             default_doc_type=eff_doc_type,
             default_mode=eff_mode,
             default_exec_mode=eff_exec,
+            default_review_format=eff_format,
             cli_profiles=cli_profiles if isinstance(cli_profiles, dict) else {},
         ),
         _build_round_2(
@@ -811,6 +901,12 @@ def configure_review(
             str(defaults.get("scoring_mode") or "") == "opt_in_rubric"
         ),
         "rubric": defaults.get("default_rubric"),
+        "review_format": str(
+            defaults.get("review_format") or config.DEFAULT_REVIEW_FORMAT
+        ),
+        "custom_format_instructions": defaults.get(
+            "custom_format_instructions"
+        ),
         "enable_visuals": bool(defaults.get("enable_visuals", True)),
         "enable_code_audit": bool(defaults.get("enable_code_audit", True)),
         "enable_cite_check": True,
@@ -876,6 +972,13 @@ def configure_review(
                         state["backend_efforts"][bname] = clean_choice
                     elif q_id == "operating_mode":
                         state["mode"] = clean_choice.lower()
+                    elif q_id == "review_format":
+                        lowered = clean_choice.lower()
+                        if lowered in config.VALID_REVIEW_FORMATS:
+                            state["review_format"] = lowered
+                        else:
+                            state["review_format"] = "custom"
+                            state["custom_format_instructions"] = clean_choice
                     elif q_id in state:
                         state[q_id] = clean_choice
 
@@ -941,6 +1044,27 @@ def configure_review(
             f"Invalid cite_policy {cite_policy!r}; expected one of "
             f"{config.VALID_CITE_POLICIES}."
         )
+
+    raw_format = str(
+        state.get("review_format") or config.DEFAULT_REVIEW_FORMAT
+    ).strip()
+    custom_fmt_instr = state.get("custom_format_instructions")
+    if raw_format.lower() in config.VALID_REVIEW_FORMATS:
+        review_format = raw_format.lower()
+    elif " " in raw_format or len(raw_format) >= 24:
+        review_format = "custom"
+        if not custom_fmt_instr:
+            custom_fmt_instr = raw_format
+    else:
+        raise exceptions.ConfigError(
+            f"Invalid review_format {raw_format!r}; expected one of "
+            f"{config.VALID_REVIEW_FORMATS} or a custom format description."
+        )
+    if custom_fmt_instr is not None:
+        cleaned_instr = str(custom_fmt_instr).strip()
+        custom_fmt_instr = cleaned_instr or None
+        if custom_fmt_instr and review_format == "default":
+            review_format = "custom"
 
     cutoff_date = state.get("cutoff_date")
     if cutoff_date is not None:
@@ -1018,6 +1142,8 @@ def configure_review(
         cite_policy=cite_policy,
         include_scoring=include_scoring,
         rubric=str(rubric) if rubric else None,
+        review_format=review_format,
+        custom_format_instructions=custom_fmt_instr,
         anonymize=bool(state.get("anonymize", False)),
         backends=backends,
         profile_source=resolved_prof["source"],
@@ -1049,7 +1175,8 @@ def configure_review(
     launch_lines = [
         (
             f"Target: {pathlib.Path(doc_path).name} ({doc_type}) | "
-            f"Mode: {mode} ({exec_mode_schema}) | Pack: {persona_pack}"
+            f"Mode: {mode} ({exec_mode_schema}) | Pack: {persona_pack} | "
+            f"Format: {review_format}"
         ),
         (
             f"Checks: cite-check={cite_policy}, "

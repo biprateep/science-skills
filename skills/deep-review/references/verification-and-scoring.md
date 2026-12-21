@@ -47,10 +47,26 @@ For every candidate finding in the batch, the verifier MUST:
 
 ---
 
-## 3. Evidence-First Default vs. Opt-In Calibrated Venue Scoring
+## 3. Default Referee Format, 6-Level Descriptive Score & Opt-In Venue Rubrics
 
-### Default Mode (Non-Scoring, Evidence-First)
-Matches Google PAT (`arXiv:2606.28277 §2`): *"Treat each point as a question to check, not a verdict."* Emits `ledger.json`, `anchored_comments.json`, and `review.md` organized by severity (`CRITICAL` / `MAJOR` / `MINOR` / `SUGGESTION`) with **zero accept/reject scores** and **zero AI prose certification**.
+### PDF Line Numbering (Printed vs. Superimposed)
+- During `ingest_document`, PDFs are checked for existing printed margin line numbers (continuous or per-page, leading or trailing). When present, margin digits are stripped from body text while preserving exact printed line numbers on every section/paragraph/sentence.
+- When an input PDF has **no printed line numbers**, `ingest_document` stamps lightweight vector Helvetica margin line numbers (left margin for single/left column, right margin for right column) onto a read-only copy `<run_dir>/numbered_manuscript.pdf` without modifying the original file.
+
+### Default Referee Report Structure (`review_format="default"`)
+Unless the user types a custom format during Round 1 onboarding (`review_format="custom"`, stored in `custom_format_instructions`) or selects `technical_ledger`, `synthesize_report` renders a clean, readable referee report:
+1. **Summary:** Very short overview of what the paper is mainly about, followed by concise **Strengths** and **Weaknesses** bullets (pipeline metadata is moved to the bottom `Verification Coverage Appendix`).
+2. **Overview Assessment (Post-Ledger 6-Level Descriptive Score + Confidence):**
+   - **6 / 6 — Groundbreaking — Direct Accept:** Landmark contribution and sound science; ready for direct acceptance.
+   - **5 / 6 — Strong — Accept:** Solid, well-executed paper ready to accept as-is.
+   - **4 / 6 — Accept with Minor Changes:** Sound paper ready after localized minor changes.
+   - **3 / 6 — Potential — Major Changes Required:** Genuine potential, but substantive methodological, statistical, or validation issues must be addressed.
+   - **2 / 6 — Sound Core Idea — Complete Overhaul Needed:** Alright in essence, but execution/evidence needs a complete overhaul.
+   - **1 / 6 — Reject Outright:** Fundamentally flawed science or lack of meaningful novelty.
+   - This scale is intentionally venue-agnostic so reviewers can later map it to any journal or conference threshold, while obeying post-ledger fatal-flaw ceilings (confirmed `CRITICAL` findings cap the score at $\le 3$, and multiple criticals cap lower).
+   - **Evidence-Based Confidence (1–5):** Computed from what evidence was actually inspected (segment coverage, rendered visuals, companion code, `cite-check`, live literature search, deterministic anchor match rate) and explicitly lowered for every `[UNVERIFIED]` gap.
+3. **Major Concerns:** Thematically arranged (`CRITICAL` + `MAJOR`), always referencing section numbers and/or line numbers, written in readable prose + **Recommendation**.
+4. **Minor Concerns:** Detailed localized list ordered through the paper — typos, grammatical errors, hard-to-parse passages or missing information, figure styling/legibility, and localized wrong statements — anchored to section & line numbers.
 
 ### Opt-In Calibrated Venue/Committee Scoring (`scorecard.json`)
 Enabled only when the user selects a rubric in Round 3 (`iclr_neurips.yaml`, `journal_peer.yaml`, `grant_panel.yaml`, `faculty_committee.yaml`, or a private profile rubric under `$SCIENCE_SKILLS_PROFILE/deep-review/rubrics/`):

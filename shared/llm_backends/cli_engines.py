@@ -662,6 +662,35 @@ def _prepare_ephemeral_codex_home(helper_dir: pathlib.Path) -> pathlib.Path:
     return codex_home
 
 
+def _extract_nonzero_error_text(stdout: str, stderr: str) -> str:
+    """Extracts readable error text from JSON envelopes and stderr."""
+    parts: list[str] = []
+    raw_out = stdout.strip()
+    if raw_out.startswith("{"):
+        try:
+            payload = json.loads(raw_out)
+        except (json.JSONDecodeError, ValueError):
+            payload = None
+        if isinstance(payload, Mapping):
+            for key in ("result", "error", "message"):
+                val = payload.get(key)
+                if isinstance(val, str) and val.strip():
+                    parts.append(val.strip())
+                    break
+                if isinstance(val, Mapping):
+                    nested = val.get("message") or val.get("detail")
+                    if isinstance(nested, str) and nested.strip():
+                        parts.append(nested.strip())
+                        break
+    if stderr.strip():
+        parts.append(stderr.strip())
+    if raw_out and not parts:
+        parts.append(raw_out)
+    elif raw_out and raw_out not in parts[0]:
+        parts.append(raw_out)
+    return "\n".join(parts).strip()
+
+
 class BaseCLIEngine(base.LLMEngine):
     """Thread-safe base engine for isolated CLI-backed LLM workers.
 
@@ -743,10 +772,14 @@ class BaseCLIEngine(base.LLMEngine):
         return base.DEFAULT_SYSTEM_PROMPT
 
     def _effective_model(self, request: base.LLMRequest) -> str | None:
-        """Resolves the model identifier for ``request``."""
-        return (
-            request.model if request.model is not None else self._config.model
-        )
+        """Resolves the model identifier, treating ``'default'`` as None."""
+        raw = request.model if request.model is not None else self._config.model
+        if raw is None:
+            return None
+        cleaned = raw.strip()
+        if not cleaned or cleaned.lower() == "default":
+            return None
+        return cleaned
 
     def _effective_timeout(self, request: base.LLMRequest) -> int:
         """Resolves the per-call timeout in seconds."""
@@ -882,7 +915,9 @@ class BaseCLIEngine(base.LLMEngine):
         attempt: int,
     ) -> None:
         """Raises typed errors, trips circuit breaker, or sleeps to retry."""
-        combined = f"{completed.stderr}\n{completed.stdout}".strip()
+        combined = _extract_nonzero_error_text(
+            completed.stdout, completed.stderr
+        )
         snippet = combined[:600]
         message = (
             f"CLI engine {self.name!r} failed with exit code "

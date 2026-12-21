@@ -51,12 +51,15 @@ complementary engines behind one dual-mode MCP/CLI toolbox
    profile packs from `$SCIENCE_SKILLS_PROFILE/deep-review/personas/`) grounded
    in the shared objective dossier — never in a vacuum, and never certifying
    prose voice.
-5. **Batched Skeptical Verifier & Anti-Committee-Soup Synthesis:** Deterministically
-   verifies anchors, clusters duplicates, runs hard-capped hostile disproof
-   batches (`1 / 4 / 6` calls) to kill false positives, and produces an
-   **evidence-first** report (`CRITICAL` / `MAJOR` / `MINOR` / `SUGGESTION`,
-   strictly read-only on the manuscript) with **opt-in** post-ledger calibrated
-   venue/committee scoring.
+5. **Batched Skeptical Verifier & Readable Referee Synthesis:** Deterministically
+   verifies anchors (using printed PDF line numbers or superimposed margin line
+   numbers in `numbered_manuscript.pdf`), clusters duplicates, runs hard-capped
+   hostile disproof batches (`1 / 4 / 6` calls) to kill false positives, and
+   produces a clean **Default Referee Report** (or user-specified custom
+   format): short summary + strengths/weaknesses, 6-level descriptive overview
+   score + evidence-based confidence, thematic Major Concerns, and localized
+   Minor Concerns (strictly read-only on the manuscript), with optional
+   venue-specific rubric calibration.
 
 This skill is **harness-agnostic**: it runs on Claude Code, OpenAI Codex CLI,
 Google Antigravity, or any other agent harness via the Harness Adapter below.
@@ -152,27 +155,66 @@ are running an automated CLI benchmark):
 1. **Round 1 (`round_number=1`):** Document type (`paper`, `grant`,
    `book_chapter`, `faculty_app`), Operating Mode (`Fast`, `Standard`,
    `Exhaustive` — with live call/time estimate), Execution Mode (`hybrid`,
-   `host_native`, `multi_cli`), and optional `saved_profile` (if present).
+   `host_native`, `multi_cli`), and **Review Output Format** (`Default Referee
+   Report`, user-typed custom format via free-text reply /
+   `custom_format_instructions`, or `Technical Audit Ledger`), plus optional
+   `saved_profile` (when private presets exist).
 2. **Round 2 (`round_number=2`):** Persona pack (built-in + detected private
-   profile packs) and live-discovered CLI/HTTP backend & effort mapping.
+   profile packs) and live-discovered CLI/HTTP backend, auth health, & effort
+   mapping (flagging unauthenticated/expired CLIs explicitly).
    *(Short-circuit Round 2 when a saved profile is chosen, or collapse
    `persona_pack` into Round 3 when `execution_mode == "host_native"` and no
    private packs exist.)*
 3. **Round 3 (`round_number=3`):** Verification modules (`cite-check`,
    multimodal figures/tables, companion-code seams, live ScholarPeer external
    literature scout), `cite-check` policy (`exploratory` vs.
-   `submission-ready`), scoring posture (default **Evidence-First Non-Scoring**
-   vs. opt-in calibrated venue/committee rubric), and optional `cutoff_date`.
+   `submission-ready`), scoring posture (default **6-Level Descriptive Overview
+   Score + Confidence** vs. opt-in calibrated venue/committee rubric), and
+   optional `cutoff_date`.
 4. **Render rules:** Always preserve `(Recommended)` first; never append an
    explicit `"Other"` item to native multiple-choice tools (they add one
-   automatically); map free-text replies into `configure_review`'s dotted
-   `overrides`.
+   automatically); map free-text format replies into `review_format="custom"` +
+   `custom_format_instructions` and other free-text replies into
+   `configure_review`'s dotted `overrides`.
 5. **Mandatory 3-Line Launch Summary** (print before launching Phase 1):
    ```text
-   Deep Review Launch: <doc_path> | Type: <doc_type> | Mode: <mode> (~<N> calls, est. <T> min)
+   Deep Review Launch: <doc_path> | Type: <doc_type> | Mode: <mode> (~<N> calls, est. <T> min) | Format: <review_format>
    Workers: <execution_mode> (<backends/models>) | Personas: <pack> (<ids>) | Verifier cap: <K> batches
-   Modules: cite-check(<policy>), visuals(<on/off>), code(<path|off>), lit-scout(<cutoff|live>), scoring(<off|rubric>)
+   Modules: cite-check(<policy>), visuals(<on/off>), code(<path|off>), lit-scout(<cutoff|live>), scoring(<default-6pt|rubric>)
    ```
+
+---
+
+## Default Referee Report Format & Line Numbering
+
+Unless the user specifies a custom format during onboarding (or selects
+`technical_ledger`), present the final review in clean, readable referee prose
+— **never** lead with pipeline funnel counts or dense schema-key dumps (place
+verification telemetry in the end-of-report `Verification Coverage Appendix`):
+
+1. **Line Numbers (Printed or Superimposed):** `ingest_document` detects
+   existing printed PDF line numbers (stripping margin digits from body text
+   while preserving exact printed line numbers); if absent, it stamps margin
+   line numbers onto a read-only `<run_dir>/numbered_manuscript.pdf` (original
+   PDF untouched) and states which numbering is cited.
+2. **Short Summary:** One brief paragraph on what the paper is mainly about,
+   followed by concise **Strengths** and **Weaknesses** bullets.
+3. **Overview Assessment (6-Level Descriptive Score + Confidence):**
+   - **6 — Groundbreaking — Direct Accept** · **5 — Strong — Accept** ·
+     **4 — Accept with Minor Changes** · **3 — Potential — Major Changes
+     Required** · **2 — Sound Core Idea — Complete Overhaul Needed** ·
+     **1 — Reject Outright** *(venue-agnostic descriptive scale; post-ledger
+     only, obeying fatal-flaw ceilings)*.
+   - **Confidence (1–5):** Explicitly justified by the evidence actually used
+     (segments, rendered figures, companion code, `cite-check`, live literature)
+     and tempered by any `[UNVERIFIED]` gaps.
+4. **Major Concerns:** Thematically arranged (`CRITICAL` + `MAJOR`), written in
+   clear short paragraphs + concrete **Recommendation**, **always** referencing
+   section numbers and/or line numbers (plus compact `F-NNN` ledger ID).
+5. **Minor Concerns:** Detailed localized list ordered through the paper —
+   typos, grammatical errors, passages hard for a human to parse due to
+   complexity or missing information, figure styling/legibility issues, and
+   localized wrong statements — each anchored to section & line numbers.
 
 ---
 
@@ -221,7 +263,7 @@ flowchart TD
 
 ## Anti-Patterns (Hard Rules From Empirical Post-Mortems)
 
-- **Never run AI prose/voice self-certification:** Do not grade "human-ness," run banned-word checklists, or declare a draft "publication-ready" (CIDL `ARCHAEOLOGY.md` #1, #2, #3, #12, #38).
+- **Never run AI prose/voice self-certification:** Do not grade "human-ness," run banned-word checklists, rewrite personal voice, or declare a draft "publication-ready" (CIDL `ARCHAEOLOGY.md` #1, #2, #3, #12, #38). Do report concrete localized **Minor Concerns** (typos, grammar, hard-to-parse passages missing info, figure styling, localized wrong statements).
 - **Never skip the Batched Skeptical Verifier:** Finder-only sweeps ship false positives and over-cuts (SPOT 6.1% precision ceiling; CIDL Ch. 2 audit).
 - **Never fan out 1 verifier per finding uncapped:** Always pre-cluster and batch (5–8 findings/batch, capped at `1 / 4 / 6` calls per mode; CIDL Dead End 16).
 - **Never merge contradictory persona wishes additively:** Respect document authority hierarchy and preserve genuine tensions in `disagreements[]`.

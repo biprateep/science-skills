@@ -140,6 +140,8 @@ class ReviewConfig:
     cite_policy: str = "exploratory"
     include_scoring: bool = False
     rubric: str | None = None
+    review_format: str = "default"
+    custom_format_instructions: str | None = None
     anonymize: bool = False
     stage_routing: dict[str, str] = dataclasses.field(default_factory=dict)
     backends: list[BackendSpec] = dataclasses.field(default_factory=list)
@@ -256,6 +258,7 @@ class DocumentMap:
     )
     normalized_text: str = ""
     warnings: list[str] = dataclasses.field(default_factory=list)
+    line_numbering: dict[str, Any] = dataclasses.field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         """Serializes the document map to a JSON-safe dictionary."""

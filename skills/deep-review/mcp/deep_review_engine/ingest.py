@@ -17,6 +17,7 @@ from typing import Any
 
 from deep_review_engine import exceptions
 from deep_review_engine import models
+from deep_review_engine import pdf_line_numbers
 from deep_review_engine import persistence
 
 
@@ -920,6 +921,12 @@ def ingest_document(
     total_pages: int | None = None
     embedded_uris: list[str] = []
     title_hint = ""
+    line_numbering: dict[str, Any] = {
+        "has_printed_line_numbers": False,
+        "mode": "source",
+        "numbering_scope": "continuous",
+        "numbered_pdf_path": None,
+    }
 
     if source_format == "tex":
         expanded = _resolve_tex_tree(
@@ -953,20 +960,56 @@ def ingest_document(
         pages, pdf_notes = _extract_pdf_pages(path)
         ingest_warnings.extend(pdf_notes)
         total_pages = len(pages)
-        global_line = 0
-        for page_no, page_text in pages:
-            processed = (
-                _anonymize_text(page_text, "pdf") if anonymize else page_text
+        processed_pages = [
+            (
+                page_no,
+                _anonymize_text(page_text, "pdf") if anonymize else page_text,
             )
-            for line in processed.splitlines():
-                global_line += 1
-                raw_lines.append((line, str(path), global_line, page_no))
-                clean_lines.append((line, str(path), global_line, page_no))
-            if page_no == 1 and not title_hint:
-                for candidate in processed.splitlines():
-                    if len(candidate.strip()) >= 8:
-                        title_hint = candidate.strip()
-                        break
+            for page_no, page_text in pages
+        ]
+        ln_info = pdf_line_numbers.detect_printed_line_numbers(processed_pages)
+        mapped_lines = ln_info["mapped_lines"]
+        line_numbering = {
+            "has_printed_line_numbers": bool(
+                ln_info["has_printed_line_numbers"]
+            ),
+            "mode": str(ln_info["mode"]),
+            "numbering_scope": str(ln_info["numbering_scope"]),
+            "position": str(ln_info["position"]),
+            "detected_count": int(ln_info["detected_count"]),
+            "sample_range": ln_info["sample_range"],
+            "numbered_pdf_path": None,
+        }
+        for cleaned_text, line_no, page_no in mapped_lines:
+            raw_lines.append((cleaned_text, str(path), line_no, page_no))
+            clean_lines.append((cleaned_text, str(path), line_no, page_no))
+            if (
+                page_no == 1
+                and not title_hint
+                and len(cleaned_text.strip()) >= 8
+            ):
+                title_hint = cleaned_text.strip()
+        if not ln_info["has_printed_line_numbers"] and run_dir is not None:
+            out_pdf = (
+                persistence.ensure_run_dir(run_dir) / "numbered_manuscript.pdf"
+            )
+            stamp_res = pdf_line_numbers.superimpose_pdf_line_numbers(
+                path,
+                mapped_lines,
+                out_pdf,
+            )
+            if stamp_res.get("written"):
+                line_numbering["mode"] = "superimposed"
+                line_numbering["numbered_pdf_path"] = stamp_res[
+                    "numbered_pdf_path"
+                ]
+                line_numbering["pages_stamped"] = stamp_res["pages_stamped"]
+                line_numbering["lines_stamped"] = stamp_res["lines_stamped"]
+            elif stamp_res.get("reason"):
+                ingest_warnings.append(
+                    f"Could not superimpose PDF line numbers: "
+                    f"{stamp_res['reason']}"
+                )
     else:
         source_files.append(str(path))
         try:
@@ -1037,6 +1080,7 @@ def ingest_document(
         injection_warnings=injection_warnings,
         normalized_text=normalized_text,
         warnings=ingest_warnings,
+        line_numbering=line_numbering,
     )
 
     if run_dir is not None:

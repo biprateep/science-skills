@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import dataclasses
+import datetime
 import importlib
 import inspect
 import json
@@ -212,7 +213,7 @@ _CLI_DEFAULT_EXECUTABLES: Mapping[str, str] = {
     "codex": "codex",
 }
 _CLI_AUTH_PROBE_COMMANDS: Mapping[str, tuple[str, ...]] = {
-    "agy": ("auth", "status"),
+    "agy": ("usage",),
     "claude": ("auth", "status"),
     "codex": ("login", "status"),
 }
@@ -222,6 +223,7 @@ _AUTH_OK_MARKERS: tuple[str, ...] = (
     "signed in",
     "active session",
     "valid",
+    "limit remaining",
     '"loggedin": true',
     '"authenticated": true',
 )
@@ -978,12 +980,69 @@ def discover_models(
     return results
 
 
+def _parse_iso_utc(raw_timestamp: str) -> datetime.datetime | None:
+    """Parses an ISO-8601 timestamp string into a UTC-aware ``datetime``."""
+    text = raw_timestamp.strip()
+    if not text:
+        return None
+    if text.endswith(("Z", "z")):
+        text = f"{text[:-1]}+00:00"
+    try:
+        parsed = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=datetime.timezone.utc)
+    return parsed.astimezone(datetime.timezone.utc)
+
+
+def _classify_claude_auth_json(
+    stdout: str,
+    circuit_breaker: base.AuthCircuitBreaker | None,
+) -> tuple[bool, str, str] | None:
+    """Inspects ``claude auth status`` JSON including ``loginExpiresAt``."""
+    try:
+        payload = json.loads(stdout)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if not isinstance(payload, Mapping):
+        return None
+    if "loggedIn" not in payload:
+        return None
+    logged_in = bool(payload.get("loggedIn"))
+    if not logged_in:
+        msg = "Claude CLI is not logged in; run `claude auth login` to sign in."
+        if circuit_breaker is not None:
+            circuit_breaker.trip("claude", kind="auth", reason=msg)
+        return False, "unauthenticated", msg
+    raw_expires = payload.get("loginExpiresAt")
+    if isinstance(raw_expires, str) and raw_expires.strip():
+        expires_at = _parse_iso_utc(raw_expires)
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
+        if expires_at is not None and expires_at <= now_utc:
+            msg = (
+                f"Claude CLI login expired at {raw_expires.strip()}; "
+                "run `claude auth login` to sign in again."
+            )
+            if circuit_breaker is not None:
+                circuit_breaker.trip("claude", kind="auth", reason=msg)
+            return False, "unauthenticated", msg
+    auth_method = str(payload.get("authMethod") or "claude").strip()
+    return True, "ok", f"Claude CLI authenticated ({auth_method})"
+
+
 def _classify_cli_auth_probe(
     backend: str,
     completed: subprocess.CompletedProcess[str],
     circuit_breaker: base.AuthCircuitBreaker | None,
 ) -> tuple[bool, str, str]:
     """Classifies subprocess output from a non-interactive CLI auth probe."""
+    if backend == "claude" and completed.stdout.strip().startswith("{"):
+        claude_verdict = _classify_claude_auth_json(
+            completed.stdout, circuit_breaker
+        )
+        if claude_verdict is not None:
+            return claude_verdict
     combined = f"{completed.stdout}\n{completed.stderr}".strip()
     lowered = combined.lower()
     snippet = combined[:240]

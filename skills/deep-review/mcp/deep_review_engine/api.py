@@ -66,15 +66,35 @@ def _mcp_sdk_info() -> dict[str, Any]:
 
 
 def _detect_backends() -> tuple[dict[str, dict[str, Any]], list[str]]:
-    """Checks PATH for supported user-installed coding-agent CLI binaries."""
+    """Checks PATH and non-interactive auth status for supported CLI tools."""
     detected: dict[str, dict[str, Any]] = {}
     available_cli: list[str] = []
     for name in _CLI_BACKENDS:
         exe = shutil.which(name)
         is_avail = exe is not None
+        auth_ok: bool | None = None
+        auth_status = "missing_executable"
+        auth_message = f"CLI binary not found: {name}"
         if is_avail:
             available_cli.append(name)
-        detected[name] = {"type": "cli", "available": is_avail, "path": exe}
+            try:
+                auth_ok, auth_status, auth_message = llm.probe_backend_auth(
+                    name,
+                    executable=exe,
+                    timeout_seconds=2.5,
+                )
+            except Exception as exc:  # noqa: BLE001
+                auth_ok = None
+                auth_status = "probe_failed"
+                auth_message = str(exc)[:200]
+        detected[name] = {
+            "type": "cli",
+            "available": is_avail,
+            "path": exe,
+            "authenticated": auth_ok,
+            "auth_status": auth_status,
+            "auth_message": auth_message,
+        }
     detected["openai"] = {"type": "http", "available": True, "path": None}
     detected["mock"] = {"type": "mock", "available": True, "path": None}
     return detected, available_cli
@@ -208,6 +228,11 @@ def _load_doc_map_model(run_dir: pathlib.Path) -> models.DocumentMap | None:
         injection_warnings=injection_warnings,
         normalized_text=str(raw.get("normalized_text", "")),
         warnings=[str(x) for x in (raw.get("warnings") or ())],
+        line_numbering=(
+            dict(raw["line_numbering"])
+            if isinstance(raw.get("line_numbering"), Mapping)
+            else {}
+        ),
     )
 
 
@@ -446,6 +471,10 @@ def ingest_document(
             "estimated_tokens": doc_map.estimated_tokens,
             "section_count": len(doc_map.sections),
             "segment_count": len(seg_plan.segments),
+            "line_numbering": dict(doc_map.line_numbering),
+            "numbered_pdf_path": doc_map.line_numbering.get(
+                "numbered_pdf_path"
+            ),
             "injection_warnings": [
                 warning.to_dict() for warning in doc_map.injection_warnings
             ],
@@ -745,12 +774,56 @@ def _resolve_stage_engine(
 ) -> llm.LLMEngine:
     """Constructs the stage ``LLMEngine`` from overrides or ``run_config``."""
     cfg = run_config or {}
-    raw_backend = (
-        "mock" if dry_run else (backend or str(cfg.get("backend") or "agy"))
+    cfg_backends = [
+        item
+        for item in (cfg.get("backends") or ())
+        if isinstance(item, Mapping) and item.get("backend")
+    ]
+    matched_spec: Mapping[str, Any] = {}
+    if backend is not None:
+        req_b = str(backend).strip().lower()
+        for spec in cfg_backends:
+            if str(spec.get("backend") or "").strip().lower() == req_b:
+                matched_spec = spec
+                break
+        raw_backend = "mock" if dry_run else str(backend)
+    elif dry_run:
+        raw_backend = "mock"
+    elif cfg.get("backend"):
+        raw_backend = str(cfg["backend"])
+    elif cfg_backends:
+        matched_spec = cfg_backends[0]
+        raw_backend = str(matched_spec["backend"])
+    else:
+        raw_backend = "agy"
+
+    eff_effort = (
+        effort
+        if effort is not None
+        else (
+            cfg.get("effort")
+            if cfg.get("effort") is not None
+            else matched_spec.get("effort")
+        )
     )
-    eff_effort = effort if effort is not None else cfg.get("effort")
-    eff_model = model if model is not None else cfg.get("model")
-    eff_api_base = api_base if api_base is not None else cfg.get("api_base")
+    eff_model = (
+        model
+        if model is not None
+        else (
+            cfg.get("model")
+            if cfg.get("model") is not None
+            else matched_spec.get("model")
+        )
+    )
+    eff_api_base = (
+        api_base
+        if api_base is not None
+        else (
+            cfg.get("api_base")
+            if cfg.get("api_base") is not None
+            else matched_spec.get("api_base")
+        )
+    )
     timeout_s = llm.recommended_timeout_for_effort(
         str(eff_effort) if eff_effort is not None else None
     )
@@ -1104,6 +1177,8 @@ def synthesize_report(
     rubric_name: str | None = None,
     persona_scores: Sequence[Mapping[str, Any]] | None = None,
     max_comments: int = config.DEFAULT_MAX_ANCHORED_COMMENTS,
+    review_format: str | None = None,
+    custom_format_instructions: str | None = None,
 ) -> dict[str, Any]:
     """Synthesizes ``review.md``, ``anchored_comments.json``, and scorecard.
 
@@ -1113,11 +1188,14 @@ def synthesize_report(
       rubric_name: Optional venue rubric slug (default ``"iclr_neurips"``).
       persona_scores: Optional persona score inputs for scorecard computation.
       max_comments: Maximum anchored comments (default 300).
+      review_format: Output format (``"default"``, ``"technical_ledger"``, or
+        ``"custom"``); defaults to ``run_config.json`` or ``"default"``.
+      custom_format_instructions: Optional user-provided format layout guide.
 
     Returns:
       Dictionary with ``ok``, ``review_path``, ``anchored_comments_path``,
-      ``scorecard_path``, ``comment_count``, ``severity_counts``, and
-      ``scorecard``.
+      ``scorecard_path``, ``comment_count``, ``severity_counts``,
+      ``overview_assessment``, ``review_format``, and ``scorecard``.
     """
     try:
         return synthesis.synthesize_report(
@@ -1130,6 +1208,8 @@ def synthesize_report(
                 else None
             ),
             max_comments=max_comments,
+            review_format=review_format,
+            custom_format_instructions=custom_format_instructions,
         )
     except (exceptions.DeepReviewError, ValueError, OSError) as error:
         return _error_payload(error)
