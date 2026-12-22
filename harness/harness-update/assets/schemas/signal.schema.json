@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/biprateep/research-harness/schemas/harness-update/signal.schema.json",
+  "title": "Harness-Update Redacted Signal Record",
+  "description": "Typed, redacted maintenance signal harvested in Stage 1 from logs, user context, chat logs, transcripts, eval runs, git history, or read-only status commands.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "signal_id",
+    "timestamp",
+    "source",
+    "harness",
+    "workspace",
+    "target_type",
+    "target",
+    "attribution_rule",
+    "severity",
+    "summary",
+    "evidence",
+    "session_id",
+    "runner_exit",
+    "flags"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "signal_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "minLength": 10
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "log",
+        "user_context",
+        "chat_log",
+        "claude",
+        "codex",
+        "antigravity",
+        "eval_runs",
+        "git_log",
+        "status_cmd"
+      ]
+    },
+    "harness": {
+      "type": ["string", "null"]
+    },
+    "workspace": {
+      "type": ["string", "null"]
+    },
+    "target_type": {
+      "type": "string",
+      "enum": ["mcp", "skill", "repo_script", "installer", "eval", "unknown"]
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attribution_rule": {
+      "type": "string",
+      "enum": [
+        "mcp_prefix",
+        "skill_script",
+        "repo_script",
+        "active_skill",
+        "user_override",
+        "unattributed"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["error", "warning", "info", "feedback"]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence": {
+      "type": "string"
+    },
+    "session_id": {
+      "type": ["string", "null"]
+    },
+    "runner_exit": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "properties": {
+        "returncode": {
+          "type": ["integer", "null"]
+        },
+        "signal": {
+          "type": ["string", "null"]
+        },
+        "timed_out": {
+          "type": "boolean"
+        }
+      }
+    },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

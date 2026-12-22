@@ -24,7 +24,9 @@ def main(argv: list[str] | None = None) -> int:
     run_parser.add_argument("--runner", default="replay")
     run_parser.add_argument("--config", type=pathlib.Path)
     run_parser.add_argument("--allow-live", action="store_true")
-    run_parser.add_argument("--skill", action="append")
+    run_parser.add_argument(
+        "--harness", "--skill", dest="skill", action="append"
+    )
     run_parser.add_argument("--repeats", type=int, default=1)
     run_parser.add_argument("--seed", type=int, default=0)
     run_parser.add_argument("--output", type=pathlib.Path)
@@ -73,12 +75,12 @@ def main(argv: list[str] | None = None) -> int:
                 and (not inventory or inventory != covered)
             ):
                 raise contracts.ContractError(
-                    "Every discovered skill must have an evaluation manifest"
+                    "Every discovered harness must have an evaluation manifest"
                 )
             return 0
         if args.skill:
             if set(args.skill) - set(inventory):
-                raise contracts.ContractError("Unknown --skill selection")
+                raise contracts.ContractError("Unknown --harness selection")
             cases = [case for case in cases if case.skill in args.skill]
         if not cases:
             raise contracts.ContractError("No evaluation cases selected")

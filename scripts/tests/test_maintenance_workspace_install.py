@@ -1,4 +1,4 @@
-"""Isolated-HOME tests for skill-update workspace registration in install.sh."""
+"""Isolated-HOME tests for harness-update workspace registration in install.sh."""
 
 from __future__ import annotations
 
@@ -30,14 +30,14 @@ ISOLATED_ENV_VARS = (
     "AGENTS_SKILLS_DIR",
     "CO_WRITER_HOME",
     "CO_WRITER_PROFILE_DIR",
-    "SCIENCE_SKILLS_PROFILE",
-    "SCIENCE_SKILLS_MAINTENANCE_HOME",
+    "RESEARCH_HARNESS_PROFILE",
+    "RESEARCH_HARNESS_MAINTENANCE_HOME",
 )
 
 
 @dataclasses.dataclass
 class MaintenanceFixture:
-    """An isolated temp HOME, fake clone with skill-update + plot-style."""
+    """An isolated temp HOME, fake clone with harness-update + plot-style."""
 
     root: pathlib.Path
     home: pathlib.Path
@@ -48,7 +48,7 @@ class MaintenanceFixture:
     @property
     def default_maintenance_home(self) -> pathlib.Path:
         """Default maintenance directory inside the isolated HOME."""
-        return self.home / ".science-skills" / "maintenance"
+        return self.home / ".research-harness" / "maintenance"
 
     @property
     def default_workspaces_file(self) -> pathlib.Path:
@@ -103,25 +103,25 @@ class MaintenanceFixture:
 
 @pytest.fixture
 def maint_fixture(tmp_path: pathlib.Path) -> MaintenanceFixture:
-    """Creates an isolated HOME and repo clone containing skill-update."""
+    """Creates an isolated HOME and repo clone containing harness-update."""
     home = tmp_path / "home"
     for subdir in (".claude", ".gemini/config", ".codex", ".agents/skills"):
         (home / subdir).mkdir(parents=True)
 
-    clone = tmp_path / "science-skills-clone"
+    clone = tmp_path / "research-harness-clone"
     scripts = clone / "scripts"
     scripts.mkdir(parents=True)
     for filename in ("install.sh", "uninstall.sh", "install_config.py"):
         shutil.copy2(SCRIPTS_DIR / filename, scripts / filename)
 
-    for skill_name in ("plot-style", "skill-update"):
-        skill_dir = clone / "skills" / skill_name
+    for skill_name in ("plot-style", "harness-update"):
+        skill_dir = clone / "harness" / skill_name
         skill_dir.mkdir(parents=True)
         (skill_dir / "SKILL.md").write_text(
             f"# {skill_name}\n", encoding="utf-8"
         )
 
-    mcp_dir = clone / "skills" / "skill-update" / "mcp"
+    mcp_dir = clone / "harness" / "harness-update" / "mcp"
     mcp_dir.mkdir()
     (mcp_dir / "setup_mcp.sh").write_text(
         "#!/usr/bin/env bash\n"
@@ -129,7 +129,7 @@ def maint_fixture(tmp_path: pathlib.Path) -> MaintenanceFixture:
         'for arg in "$@"; do\n'
         '  [ "$arg" != --dry-run ] || exit 0\n'
         "done\n"
-        'printf "skill-update" >> "$MAINT_TEST_MCP_LOG"\n'
+        'printf "harness-update" >> "$MAINT_TEST_MCP_LOG"\n'
         'for arg in "$@"; do\n'
         '  printf "\\t%s" "$arg" >> "$MAINT_TEST_MCP_LOG"\n'
         "done\n"
@@ -158,10 +158,10 @@ def maint_fixture(tmp_path: pathlib.Path) -> MaintenanceFixture:
     return MaintenanceFixture(tmp_path, home, clone, env, mcp_log)
 
 
-def test_install_auto_registers_repo_and_discovers_skill_update_mcp(
+def test_install_auto_registers_repo_and_discovers_harness_update_mcp(
     maint_fixture: MaintenanceFixture,
 ) -> None:
-    """Default install registers science-skills clone and dispatches MCP."""
+    """Default install registers research-harness clone and dispatches MCP."""
     res = maint_fixture.run("--skip-keys")
     assert res.returncode == 0, res.stdout + res.stderr
 
@@ -173,13 +173,13 @@ def test_install_auto_registers_repo_and_discovers_skill_update_mcp(
     entry = data["workspaces"][0]
     assert entry["path"] == str(maint_fixture.clone.resolve())
     assert entry["name"] == maint_fixture.clone.resolve().name
-    assert entry["role"] == "science-skills-repo"
+    assert entry["role"] == "research-harness-repo"
     assert entry["source"] == "installer"
     assert ISO_UTC_PATTERN.match(entry["added_at"])
     assert entry["enabled"] is True
 
-    assert maint_fixture.mcp_calls() == [["skill-update", "--skip-keys"]]
-    assert (maint_fixture.home / ".claude/skills/skill-update").is_symlink()
+    assert maint_fixture.mcp_calls() == [["harness-update", "--skip-keys"]]
+    assert (maint_fixture.home / ".claude/skills/harness-update").is_symlink()
 
 
 def test_install_preserves_existing_opt_in_external_workspaces(
@@ -220,7 +220,7 @@ def test_install_preserves_existing_opt_in_external_workspaces(
         json.dumps(existing_payload, indent=2) + "\n", encoding="utf-8"
     )
 
-    res = maint_fixture.run("--skill", "skill-update", "--skip-mcp")
+    res = maint_fixture.run("--skill", "harness-update", "--skip-mcp")
     assert res.returncode == 0, res.stdout + res.stderr
 
     updated = json.loads(ws_file.read_text(encoding="utf-8"))
@@ -231,7 +231,7 @@ def test_install_preserves_existing_opt_in_external_workspaces(
     assert updated["workspaces"][1] == existing_payload["workspaces"][1]
     added = updated["workspaces"][2]
     assert added["path"] == str(maint_fixture.clone.resolve())
-    assert added["role"] == "science-skills-repo"
+    assert added["role"] == "research-harness-repo"
     assert added["source"] == "installer"
     assert added["enabled"] is True
 
@@ -240,14 +240,14 @@ def test_repeated_install_is_idempotent_without_rewriting_file(
     maint_fixture: MaintenanceFixture,
 ) -> None:
     """Re-running install.sh produces no duplicate entry and keeps added_at."""
-    first = maint_fixture.run("--skill", "skill-update", "--skip-mcp")
+    first = maint_fixture.run("--skill", "harness-update", "--skip-mcp")
     assert first.returncode == 0, first.stdout + first.stderr
 
     ws_file = maint_fixture.default_workspaces_file
     first_bytes = ws_file.read_bytes()
     first_mtime = ws_file.stat().st_mtime_ns
 
-    second = maint_fixture.run("--skill", "skill-update", "--skip-mcp")
+    second = maint_fixture.run("--skill", "harness-update", "--skip-mcp")
     assert second.returncode == 0, second.stdout + second.stderr
     assert "already registered" in second.stdout
     assert ws_file.read_bytes() == first_bytes
@@ -285,12 +285,12 @@ def test_dry_run_creates_and_modifies_nothing(
     ws_file.write_text(json.dumps(seed, indent=2) + "\n", encoding="utf-8")
     before_seeded = maint_fixture.snapshot(maint_fixture.home)
 
-    dry_seeded = maint_fixture.run("--skill", "skill-update", "--dry-run")
+    dry_seeded = maint_fixture.run("--skill", "harness-update", "--dry-run")
     assert dry_seeded.returncode == 0, dry_seeded.stdout + dry_seeded.stderr
     assert maint_fixture.snapshot(maint_fixture.home) == before_seeded
 
 
-def test_non_skill_update_selection_does_not_touch_maintenance_state(
+def test_non_harness_update_selection_does_not_touch_maintenance_state(
     maint_fixture: MaintenanceFixture,
 ) -> None:
     """Installing --skill plot-style never creates or modifies workspaces."""
@@ -299,23 +299,23 @@ def test_non_skill_update_selection_does_not_touch_maintenance_state(
     assert not maint_fixture.default_maintenance_home.exists()
     assert not maint_fixture.mcp_calls()
     assert (maint_fixture.home / ".claude/skills/plot-style").is_symlink()
-    assert not (maint_fixture.home / ".claude/skills/skill-update").exists()
+    assert not (maint_fixture.home / ".claude/skills/harness-update").exists()
 
 
 def test_custom_maintenance_home_override_and_help_docs(
     maint_fixture: MaintenanceFixture,
 ) -> None:
-    """SCIENCE_SKILLS_MAINTENANCE_HOME overrides default path (incl. ~)."""
+    """RESEARCH_HARNESS_MAINTENANCE_HOME overrides default path (incl. ~)."""
     help_res = maint_fixture.run("--help")
     assert help_res.returncode == 0
-    assert "SCIENCE_SKILLS_MAINTENANCE_HOME" in help_res.stdout
+    assert "RESEARCH_HARNESS_MAINTENANCE_HOME" in help_res.stdout
 
     custom_abs = maint_fixture.root / "custom-maint"
     res_abs = maint_fixture.run(
         "--skill",
-        "skill-update",
+        "harness-update",
         "--skip-mcp",
-        extra_env={"SCIENCE_SKILLS_MAINTENANCE_HOME": str(custom_abs)},
+        extra_env={"RESEARCH_HARNESS_MAINTENANCE_HOME": str(custom_abs)},
     )
     assert res_abs.returncode == 0, res_abs.stdout + res_abs.stderr
     assert (custom_abs / "workspaces.json").is_file()
@@ -324,9 +324,9 @@ def test_custom_maintenance_home_override_and_help_docs(
     # Verify tilde expansion resolves inside isolated HOME.
     res_tilde = maint_fixture.run(
         "--skill",
-        "skill-update",
+        "harness-update",
         "--skip-mcp",
-        extra_env={"SCIENCE_SKILLS_MAINTENANCE_HOME": "~/tilde-maint"},
+        extra_env={"RESEARCH_HARNESS_MAINTENANCE_HOME": "~/tilde-maint"},
     )
     assert res_tilde.returncode == 0, res_tilde.stdout + res_tilde.stderr
     tilde_file = maint_fixture.home / "tilde-maint" / "workspaces.json"
@@ -348,7 +348,7 @@ def test_uninstall_preserves_private_maintenance_state(
     expected_ws = ws_file.read_bytes()
 
     un_selected = maint_fixture.run(
-        "--skill", "skill-update", "--skip-mcp", uninstall=True
+        "--skill", "harness-update", "--skip-mcp", uninstall=True
     )
     assert un_selected.returncode == 0, un_selected.stdout + un_selected.stderr
     assert "never deleted on uninstall" in un_selected.stdout
@@ -380,7 +380,7 @@ def test_register_workspace_dedupes_symlink_and_preserves_user_edits(
                     {
                         "path": str(link_repo),
                         "name": "my-custom-label",
-                        "role": "science-skills-repo",
+                        "role": "research-harness-repo",
                         "source": "manual",
                         "added_at": "2026-10-01T00:00:00Z",
                         "enabled": False,
@@ -389,7 +389,7 @@ def test_register_workspace_dedupes_symlink_and_preserves_user_edits(
                     {
                         "path": str(real_repo),
                         "name": "duplicate",
-                        "role": "science-skills-repo",
+                        "role": "research-harness-repo",
                         "source": "installer",
                         "added_at": "2026-10-02T00:00:00Z",
                         "enabled": True,
@@ -404,7 +404,7 @@ def test_register_workspace_dedupes_symlink_and_preserves_user_edits(
         path=str(real_repo),
         maintenance_home=str(maint_home),
         name=None,
-        role="science-skills-repo",
+        role="research-harness-repo",
         source="installer",
         dry_run=False,
     )
@@ -415,7 +415,7 @@ def test_register_workspace_dedupes_symlink_and_preserves_user_edits(
     assert data["workspaces"][0] == {
         "path": str(real_repo.resolve()),
         "name": "my-custom-label",
-        "role": "science-skills-repo",
+        "role": "research-harness-repo",
         "source": "manual",
         "added_at": "2026-10-01T00:00:00Z",
         "enabled": False,
@@ -450,7 +450,7 @@ def test_malformed_workspaces_json_fails_closed(
         path=str(repo),
         maintenance_home=str(maint_home),
         name=None,
-        role="science-skills-repo",
+        role="research-harness-repo",
         source="installer",
         dry_run=False,
     )

@@ -23,4 +23,4 @@ jobs:
       - name: Probe three public registry fixtures (no secrets or model calls)
         run: >-
           timeout --signal=TERM --kill-after=10s 90s
-          python skills/cite-check/tests/public_live_probes.py --live
+          python harness/cite-check/tests/public_live_probes.py --live

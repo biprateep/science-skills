@@ -4,7 +4,7 @@ name: Release
 # GitHub release with auto-generated notes and runs the cite-check public
 # benchmark suite (Track A HALLMARK v1.2 + Track B SciFact retrieval),
 # attaching versioned run.json and report.md receipts to the release.
-# See VERSIONING.md and skills/cite-check/benchmarks/README.md.
+# See VERSIONING.md and harness/cite-check/benchmarks/README.md.
 on:
   push:
     tags:
@@ -57,7 +57,7 @@ jobs:
       ADS_TOKEN: ''
       GITHUB_TOKEN: ''
       GH_TOKEN: ''
-      CITE_CHECK_MAILTO: ${{ vars.CITE_CHECK_MAILTO || 'science-skills-ci@users.noreply.github.com' }}
+      CITE_CHECK_MAILTO: ${{ vars.CITE_CHECK_MAILTO || 'research-harness-ci@users.noreply.github.com' }}
       OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -70,22 +70,22 @@ jobs:
           printf 'XDG_CONFIG_HOME=%s/citation-config\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
           printf 'CITE_CHECK_BENCHMARK_CACHE=%s/benchmark-cache\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Install cite-check runtime dependencies
-        run: python -m pip install -r skills/cite-check/mcp/requirements.txt
+        run: python -m pip install -r harness/cite-check/mcp/requirements.txt
       - name: Run offline benchmark self-tests (zero network, zero skips)
         run: >-
           timeout --signal=TERM --kill-after=10s 120s
           python -m unittest discover
-          -s skills/cite-check/benchmarks/tests -p 'test_*.py' -v
+          -s harness/cite-check/benchmarks/tests -p 'test_*.py' -v
       - name: Fetch public benchmark datasets (HALLMARK v1.2 & SciFact)
         run: |
           timeout --signal=TERM --kill-after=10s 180s \
-            python skills/cite-check/benchmarks/cli.py fetch hallmark_v1.2
+            python harness/cite-check/benchmarks/cli.py fetch hallmark_v1.2
           timeout --signal=TERM --kill-after=10s 180s \
-            python skills/cite-check/benchmarks/cli.py fetch scifact
+            python harness/cite-check/benchmarks/cli.py fetch scifact
       - name: Run Track B deterministic retrieval & coordinate-tag benchmark (SciFact full dev)
         run: >-
           timeout --signal=TERM --kill-after=10s 180s
-          python skills/cite-check/benchmarks/cli.py run-b
+          python harness/cite-check/benchmarks/cli.py run-b
           --dataset scifact --slice full --stage retrieval
           --output-dir .benchmark-runs
       - name: Run Track A reference existence benchmark (HALLMARK v1.2)
@@ -95,7 +95,7 @@ jobs:
           HALLMARK_SLICE: ${{ inputs.hallmark_slice || 'dev' }}
         run: >-
           timeout --signal=TERM --kill-after=10s 1200s
-          python skills/cite-check/benchmarks/cli.py run-a
+          python harness/cite-check/benchmarks/cli.py run-a
           --dataset hallmark_v1.2 --slice "$HALLMARK_SLICE"
           --output-dir .benchmark-runs
       - name: Stage versioned benchmark receipts and write job summary

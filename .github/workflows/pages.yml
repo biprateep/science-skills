@@ -6,7 +6,7 @@ on:
     paths:
       - 'docs/**'
       - 'zensical.toml'
-      - 'skills/*/SKILL.md'
+      - 'harness/*/SKILL.md'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

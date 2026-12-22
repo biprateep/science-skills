@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/biprateep/research-harness/schemas/harness-update/proposal.schema.json",
+  "title": "Harness-Update Maintenance Proposal Packet",
+  "description": "Structured proposal artifact emitted by export_proposal for Mode B-Staged verification and Mode A human promotion.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "proposal_id",
+    "created_at",
+    "target_mode",
+    "targets",
+    "governance_mode",
+    "requires_human_approval",
+    "self_update",
+    "recursion_depth",
+    "defect_class",
+    "patch_mode",
+    "proposer_arm",
+    "decision",
+    "worktree_branch",
+    "evodag_node_id",
+    "parent_node_id",
+    "changed_files",
+    "added_regression_tests",
+    "line_budget_report",
+    "tier1_verification",
+    "tier2_replay",
+    "stage4b_breaker",
+    "tier3_reflection",
+    "redaction_audit",
+    "human_ruling"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "proposal_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "minLength": 10
+    },
+    "target_mode": {
+      "type": "string",
+      "enum": ["skill", "group", "all"]
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "governance_mode": {
+      "type": "string",
+      "const": "mode_b_staged_mode_a_promote"
+    },
+    "requires_human_approval": {
+      "type": "boolean"
+    },
+    "self_update": {
+      "type": "boolean"
+    },
+    "recursion_depth": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "defect_class": {
+      "type": "string",
+      "enum": [
+        "private-user-preference",
+        "skill-instruction-defect",
+        "script-or-mcp-bug",
+        "mcp-schema-or-timeout-defect",
+        "installer-or-harness-drift",
+        "eval-coverage-gap",
+        "noise/artifact"
+      ]
+    },
+    "patch_mode": {
+      "type": "string",
+      "enum": ["Capability", "Steering", "Group", "Evolutionary"]
+    },
+    "proposer_arm": {
+      "type": "string",
+      "minLength": 1
+    },
+    "decision": {
+      "type": "string",
+      "enum": ["PROPOSE", "KEEP_BASE", "ROUTE_PRIVATE", "REJECT", "HOLD"]
+    },
+    "worktree_branch": {
+      "type": ["string", "null"]
+    },
+    "evodag_node_id": {
+      "type": ["string", "null"]
+    },
+    "parent_node_id": {
+      "type": ["string", "null"]
+    },
+    "changed_files": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "added_regression_tests": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "line_budget_report": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "tier1_verification": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "tier2_replay": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "stage4b_breaker": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "status",
+        "patcher_family",
+        "breaker_family",
+        "repair_cycles",
+        "graduated_tests",
+        "adjudication"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["PASS", "BLOCK", "REPAIRED", "DISPUTED", "SKIPPED"]
+        },
+        "patcher_family": {
+          "type": ["string", "null"]
+        },
+        "breaker_family": {
+          "type": ["string", "null"]
+        },
+        "repair_cycles": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "graduated_tests": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "adjudication": {
+          "type": ["string", "object", "null"]
+        }
+      }
+    },
+    "tier3_reflection": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["verdict", "notes"],
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "helped",
+            "hurt",
+            "no observed effect",
+            "confounded",
+            "NO_ENTRY"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "redaction_audit": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["redactions_applied", "forbidden_leak_hits"],
+      "properties": {
+        "redactions_applied": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "forbidden_leak_hits": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "human_ruling": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["status", "ruling", "note", "decided_at"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["pending", "decided"]
+        },
+        "ruling": {
+          "type": ["string", "null"],
+          "enum": ["adopt", "test", "hold", "reject", null]
+        },
+        "note": {
+          "type": ["string", "null"]
+        },
+        "decided_at": {
+          "type": ["string", "null"]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://research-harness.local/schemas/hypothesis-gen/plan_config.schema.json",
+  "title": "PlanConfig",
+  "description": "Validated Research Plan Configuration (plan_config.json) written by configure_hypothesis_run for a hypothesis-gen session.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "research_goal",
+    "mode",
+    "execution_mode",
+    "domain_adapter",
+    "constraints",
+    "evaluation_criteria",
+    "cutoff_date",
+    "seed_hypotheses",
+    "dataset_paths",
+    "backend_roster",
+    "role_routing",
+    "min_family_floor",
+    "max_rounds",
+    "hard_call_ceiling",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 4
+    },
+    "research_goal": {
+      "type": "string",
+      "minLength": 10,
+      "description": "Primary scientific question, anomaly, or discovery objective."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["fast", "standard", "deep"]
+    },
+    "execution_mode": {
+      "type": "string",
+      "enum": ["host_native", "nested_cli", "hybrid"]
+    },
+    "domain_adapter": {
+      "type": "string",
+      "enum": ["general", "astro_physics", "data_driven", "biomed_chem"]
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Domain, resource, safety, or methodological constraints."
+    },
+    "evaluation_criteria": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Explicit axes weighted during Reflection and pairwise Ranking."
+    },
+    "cutoff_date": {
+      "type": ["string", "null"],
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Optional temporal cutoff (YYYY-MM-DD) enforced during literature grounding."
+    },
+    "seed_hypotheses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 5
+      }
+    },
+    "dataset_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Optional local CSV/TSV/JSON/Parquet data files for data-driven grounding."
+    },
+    "backend_roster": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "backend",
+          "model",
+          "effort",
+          "family",
+          "tier",
+          "weight"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "backend": {
+            "type": "string",
+            "minLength": 1,
+            "description": "CLI/HTTP backend name (e.g., claude, codex, agy, openai, host_native, mock)."
+          },
+          "model": {
+            "type": ["string", "null"]
+          },
+          "effort": {
+            "type": ["string", "null"],
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra",
+              null
+            ]
+          },
+          "family": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Canonical model family (anthropic, openai, google, xai, deepseek, meta, qwen, host, mock, unknown)."
+          },
+          "tier": {
+            "type": "string",
+            "enum": ["fast", "frontier"]
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0.0
+          },
+          "api_base": {
+            "type": ["string", "null"],
+            "description": "Optional OpenAI-compatible HTTP base URL."
+          }
+        }
+      }
+    },
+    "role_routing": {
+      "type": "object",
+      "description": "Mapping from pipeline stages (generation, reflection, ranking, evolution, meta_review, contrastive_experiments, research_overview) to ordered backend roster names or routing policy.",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          {
+            "type": "object"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "min_family_floor": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Minimum generation share reserved per model family when >= 2 families are active."
+    },
+    "max_rounds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "hard_call_ceiling": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "type": "string",
+      "minLength": 10
+    }
+  }
+}

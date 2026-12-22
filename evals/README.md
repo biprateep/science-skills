@@ -1,8 +1,8 @@
-# Shared skill evaluation
+# Shared harness evaluation
 
-Every directory matching `skills/*/SKILL.md` inherits the same discovery,
-execution, measurement, and reporting contract. Each skill supplies its own
-tasks and independent checks in `evals/manifest.json`. Adding a future skill
+Every directory matching `harness/*/SKILL.md` inherits the same discovery,
+execution, measurement, and reporting contract. Each harness supplies its own
+tasks and independent checks in `evals/manifest.json`. Adding a future harness
 does not require a runner change; CI requires it to supply a manifest.
 
 The framework uses the Python 3.10+ standard library. Run from the repository
@@ -22,7 +22,7 @@ no agent performance.** Broken-answer regression tests complement reference
 replay so an always-passing grader cannot be justified by positive fixtures
 alone. Most skills currently have one starter case, not comprehensive coverage of
 every instruction. Plot-style evaluates a style review, not rendered figure
-quality. [Cite-check](../skills/cite-check/evals/README.md) adds three controlled
+quality. [Cite-check](../harness/cite-check/evals/README.md) adds three controlled
 offline tasks and citation-specific metrics; these do not exercise live
 registries or MCP integration.
 
@@ -51,7 +51,7 @@ is an execution error, and stderr diagnostics are retained separately.
 
 ```sh
 cp evals/runners.example.json evals/runners.local.json
-python -m evaluation run --runner codex --allow-live --skill cite-check --repeats 3
+python -m evaluation run --runner codex --allow-live --harness cite-check --repeats 3
 ```
 
 Live runs may consume paid tokens and invoke agent tools. They require
@@ -65,7 +65,7 @@ assertions, not automatic capability or version detection.
 
 Commands are argument arrays executed without a shell. Supported substitutions:
 `{python}`, `{repo}`, `{workspace}`, `{prompt_file}`, `{response_file}`,
-`{skill_dir}`, `{seed}`. Put command logic in script files; braces in argument
+`{harness_dir}` (alias `{skill_dir}`), `{seed}`. Put command logic in script files; braces in argument
 strings are reserved for these placeholders. `stdin` is `prompt` (default) or
 `none`. `output` is `stdout`, `file` (write `{response_file}`), or `envelope`.
 The seed is recorded and exposed to commands; the framework cannot force a
@@ -126,9 +126,9 @@ Paths are relative to the manifest directory. `inputs`, `reference`,
 positive `timeout_s` overrides `evals/defaults.json`; the output limit always
 comes from those shared defaults. Reference directories contain `response.txt`
 and optionally `artifacts/`, whose files may replace input files during replay.
-The agent gets the prompt, input files at workspace root, and copied skill
-sources under `skills/`; it does not get the manifest, reference answers, or
-grader code as task inputs. Dependencies must name other discovered skills.
+The agent gets the prompt, input files at workspace root, and copied harness
+sources under `harness/`; it does not get the manifest, reference answers, or
+grader code as task inputs. Dependencies must name other discovered harnesses.
 
 Every case needs at least one `task_success` check. Check IDs are unique per
 case; case IDs are unique per skill. Every check explicitly declares
@@ -218,11 +218,11 @@ results; run logs and review directories are not committed.
 ## Development checks
 
 ```sh
-python -m pytest --import-mode=importlib evaluation/tests evals/tests skills/*/evals/tests -q
+python -m pytest --import-mode=importlib evaluation/tests evals/tests harness/*/evals/tests -q
 python -m evaluation validate --require-coverage
 python -m evaluation run --runner replay --repeats 2
 ```
 
 The CI workflow runs these offline on Python 3.10 and 3.13. Formatter/linter and
 type checks use the repository's code-style configuration. The existing
-`skills/co-writer/eval/` protocol remains separate from these `evals/` fixtures.
+`harness/co-writer/eval/` protocol remains separate from these `evals/` fixtures.

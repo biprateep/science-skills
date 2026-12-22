@@ -26,6 +26,7 @@ PLACEHOLDERS = {
     "prompt_file",
     "response_file",
     "skill_dir",
+    "harness_dir",
     "seed",
 }
 
@@ -292,26 +293,26 @@ def load_defaults(repo: pathlib.Path) -> dict[str, Any]:
 
 
 def discover(repo: pathlib.Path) -> tuple[list[Case], list[str], list[str]]:
-    """Discover every skill and validate its optional evaluation manifest.
+    """Discover every harness and validate its optional evaluation manifest.
 
     Args:
       repo: Repository root.
 
     Returns:
-      Cases, all skill names, and skill names with manifests.
+      Cases, all harness names, and harness names with manifests.
 
     Raises:
       ContractError: A manifest is incomplete or points outside its fixture.
     """
     defaults = load_defaults(repo)
     inventory = sorted(
-        path.parent.name for path in (repo / "skills").glob("*/SKILL.md")
+        path.parent.name for path in (repo / "harness").glob("*/SKILL.md")
     )
     cases: list[Case] = []
     covered = []
     for skill in inventory:
-        identifier(skill, "skill name")
-        path = repo / "skills" / skill / "evals" / "manifest.json"
+        identifier(skill, "harness name")
+        path = repo / "harness" / skill / "evals" / "manifest.json"
         if not path.exists():
             continue
         manifest = read_object(path)

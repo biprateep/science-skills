@@ -1,1 +1,1 @@
-"""Shared, opt-in behavioral evaluation for repository skills."""
+"""Shared, opt-in behavioral evaluation for repository harnesses."""

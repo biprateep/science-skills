@@ -28,13 +28,14 @@ class FrameworkTest(unittest.TestCase):
                 {"schema_version": 1, "timeout_s": 2, "max_output_bytes": 4096}
             ),
         )
-        self.write("skills/example/SKILL.md", "Follow the task.")
+        self.write("harness/example/SKILL.md", "Follow the task.")
         self.write(
-            "skills/example/evals/task/prompt.md",
+            "harness/example/evals/task/prompt.md",
             "Return a JSON object with answer 42.",
         )
         self.write(
-            "skills/example/evals/task/reference/response.txt", '{"answer": 42}'
+            "harness/example/evals/task/reference/response.txt",
+            '{"answer": 42}',
         )
         self.spec: dict[str, Any] = {
             "id": "answer",
@@ -67,7 +68,7 @@ class FrameworkTest(unittest.TestCase):
 
     def save_manifest(self):
         self.write(
-            "skills/example/evals/manifest.json", json.dumps(self.manifest)
+            "harness/example/evals/manifest.json", json.dumps(self.manifest)
         )
 
     def runner(self, code, output="stdout"):
@@ -95,7 +96,7 @@ class FrameworkTest(unittest.TestCase):
         )
 
     def test_discovery_inherits_defaults_and_exposes_uncovered_skills(self):
-        self.write("skills/future/SKILL.md", "Future skill")
+        self.write("harness/future/SKILL.md", "Future harness")
         cases, inventory, covered = contracts.discover(self.repo)
         self.assertEqual(inventory, ["example", "future"])
         self.assertEqual(covered, ["example"])
@@ -103,9 +104,9 @@ class FrameworkTest(unittest.TestCase):
 
     def test_replay_repairs_existing_input_and_repeats(self):
         self.spec["inputs"] = "task/input"
-        self.write("skills/example/evals/task/input/answer.txt", "wrong")
+        self.write("harness/example/evals/task/input/answer.txt", "wrong")
         self.write(
-            "skills/example/evals/task/reference/artifacts/answer.txt", "right"
+            "harness/example/evals/task/reference/artifacts/answer.txt", "right"
         )
         self.spec["checks"].append(
             {
@@ -125,7 +126,7 @@ class FrameworkTest(unittest.TestCase):
         self.assertEqual([item["seed"] for item in report["results"]], [0, 1])
         self.assertFalse(
             (
-                directory / "example/answer/1/workspace/skills/example/evals"
+                directory / "example/answer/1/workspace/harness/example/evals"
             ).exists()
         )
         self.assertIsNone(report["results"][0]["reported_success"])
@@ -207,14 +208,14 @@ class FrameworkTest(unittest.TestCase):
 
     def test_grader_changes_invalidate_case_fingerprint(self):
         first = contracts.discover(self.repo)[0][0].fingerprint
-        self.write("skills/example/evals/grader.py", "# New grading contract")
+        self.write("harness/example/evals/grader.py", "# New grading contract")
         second = contracts.discover(self.repo)[0][0].fingerprint
         self.assertNotEqual(first, second)
 
     def test_source_provenance_precedes_agent_modifications(self):
         runner = self.runner(
             "import pathlib\n"
-            "pathlib.Path('skills/example/SKILL.md').write_text('changed')\n"
+            "pathlib.Path('harness/example/SKILL.md').write_text('changed')\n"
             "print('{\"answer\": 42}')"
         )
         report, _ = self.run_case(runner)
@@ -331,11 +332,11 @@ class FrameworkTest(unittest.TestCase):
     def test_git_ignored_private_material_is_not_copied(self):
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
         self.write(".gitignore", "private-data/\n")
-        self.write("skills/example/private-data/secret.txt", "PRIVATE")
-        self.write("skills/example/scratch/private.txt", "PRIVATE")
-        self.write("skills/example/public.txt", "PUBLIC")
+        self.write("harness/example/private-data/secret.txt", "PRIVATE")
+        self.write("harness/example/scratch/private.txt", "PRIVATE")
+        self.write("harness/example/public.txt", "PUBLIC")
         _, directory = self.run_case()
-        copied = directory / "example/answer/1/workspace/skills/example"
+        copied = directory / "example/answer/1/workspace/harness/example"
         self.assertTrue((copied / "public.txt").is_file())
         self.assertFalse((copied / "private-data").exists())
         self.assertFalse((copied / "scratch").exists())

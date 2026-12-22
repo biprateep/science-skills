@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# science-skills uninstaller — undo everything scripts/install.sh created.
+# research-harness uninstaller — undo everything scripts/install.sh created.
 #
-#   bash scripts/uninstall.sh            # remove skills and MCP toolboxes
-#   bash scripts/uninstall.sh --skill cite-check  # remove only one skill/MCP
-#   Repeat --skill NAME to remove a selection; omitted means all.
+#   bash scripts/uninstall.sh            # remove harnesses and MCP toolboxes
+#   bash scripts/uninstall.sh --harness cite-check  # remove only one harness/MCP
+#   Repeat --harness NAME to remove a selection; omitted means all.
+#   (--skill is accepted as a compatibility alias for --harness.)
 #   bash scripts/uninstall.sh --dry-run  # show what would go, touch nothing
-#   bash scripts/uninstall.sh --skip-mcp # unregister skills, keep the toolboxes
+#   bash scripts/uninstall.sh --skip-mcp # unregister harnesses, keep the toolboxes
 #   bash scripts/uninstall.sh --purge-keys   # also forget stored registry API keys
 #
-# Removes, from every harness found on this machine:
+# Removes, from every agent backend found on this machine:
 #   - the Claude Code symlinks in ~/.claude/skills/<name>
-#   - owned Antigravity per-skill links and legacy registry entries
-#   - the owned Codex collection or selected individual skill links
-#   - each skill's MCP server registration (Claude Code, Codex, Antigravity)
+#   - owned Antigravity per-harness links and legacy registry entries
+#   - the owned Codex collection or selected individual harness links
+#   - each harness's MCP server registration (Claude Code, Codex, Antigravity)
 #     and its mcp/.venv (stored API keys are kept unless --purge-keys)
 #
 # Selective removal preserves installed siblings; an old whole-collection
-# link is safely replaced by individual links for retained skills.
+# link is safely replaced by individual links for retained harnesses.
 #
-# Skills, MCP servers and config entries that did not come from this repo are
+# Harnesses, MCP servers and config entries that did not come from this repo are
 # left alone. The repo itself is never touched — delete the clone by hand
 # afterwards if you want it gone.
 #

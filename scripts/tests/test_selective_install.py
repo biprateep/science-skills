@@ -87,7 +87,7 @@ class Installation:
         for child in target.iterdir():
             if (child / "SKILL.md").is_file():
                 found.add(child.name)
-            elif child.name == "science-skills" and child.is_dir():
+            elif child.name == "research-harness" and child.is_dir():
                 found.update(
                     skill.name
                     for skill in child.iterdir()
@@ -111,7 +111,7 @@ def installation(tmp_path: pathlib.Path) -> Installation:
     for name in ("install.sh", "uninstall.sh", "install_config.py"):
         shutil.copy2(SCRIPTS / name, scripts / name)
     for name in SKILLS:
-        skill = clone / "skills" / name
+        skill = clone / "harness" / name
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_text("Fixture skill: " + name)
         if name != "co-writer":
@@ -150,8 +150,8 @@ def installation(tmp_path: pathlib.Path) -> Installation:
         PATH=str(binary) + os.pathsep + os.environ["PATH"],
         SELECTIVE_TEST_LOG=str(log),
         CO_WRITER_HOME=str(tmp_path / "co-writer"),
-        SCIENCE_SKILLS_PROFILE=str(tmp_path / "profile"),
-        SCIENCE_SKILLS_MAINTENANCE_HOME=str(tmp_path / "maintenance"),
+        RESEARCH_HARNESS_PROFILE=str(tmp_path / "profile"),
+        RESEARCH_HARNESS_MAINTENANCE_HOME=str(tmp_path / "maintenance"),
     )
     environment.pop("CO_WRITER_PROFILE_DIR", None)
     return Installation(tmp_path, clone, environment, targets, log)
@@ -164,9 +164,9 @@ def test_fresh_selective_install_dispatches_only_selected_toolbox(
     installation.succeeds("--skill", "cite-check", "--skip-keys")
     installation.assert_visible({"cite-check"})
     assert installation.calls() == [["cite-check", "--skip-keys"]]
-    assert not (installation.targets["agents"] / "science-skills").exists()
+    assert not (installation.targets["agents"] / "research-harness").exists()
     for name in ("cite-check", "co-scientist"):
-        marker = installation.clone / "skills" / name / "mcp/.venv/untouched"
+        marker = installation.clone / "harness" / name / "mcp/.venv/untouched"
         assert marker.read_text() == "inert fixture"
 
 
@@ -237,7 +237,7 @@ def test_selected_uninstall_preserves_other_links_and_dispatches_one_mcp(
     assert installation.calls() == [
         ["cite-check", "--uninstall", "--purge-keys"]
     ]
-    marker = installation.clone / "skills/co-scientist/mcp/.venv/untouched"
+    marker = installation.clone / "harness/co-scientist/mcp/.venv/untouched"
     assert marker.read_text() == "inert fixture"
 
 
@@ -246,9 +246,9 @@ def test_default_all_install_still_registers_collection_and_all_toolboxes(
 ) -> None:
     installation.succeeds("--skip-keys")
     installation.assert_visible(SKILLS)
-    collection = installation.targets["agents"] / "science-skills"
+    collection = installation.targets["agents"] / "research-harness"
     assert collection.is_symlink()
-    assert collection.resolve() == installation.clone / "skills"
+    assert collection.resolve() == installation.clone / "harness"
     assert {tuple(call) for call in installation.calls()} == {
         ("cite-check", "--skip-keys"),
         ("co-scientist", "--skip-keys"),
@@ -261,9 +261,9 @@ def test_full_install_then_selective_uninstall_preserves_unselected_skills(
     installation.succeeds("--skip-mcp")
     installation.succeeds("--skill", "cite-check", "--skip-mcp", uninstall=True)
     installation.assert_visible(SKILLS - {"cite-check"})
-    collection = installation.targets["agents"] / "science-skills"
+    collection = installation.targets["agents"] / "research-harness"
     assert not collection.is_symlink()
-    assert (installation.clone / "skills/cite-check/SKILL.md").is_file()
+    assert (installation.clone / "harness/cite-check/SKILL.md").is_file()
     installation.succeeds("--skill", "cite-check", "--skip-mcp", uninstall=True)
     installation.assert_visible(SKILLS - {"cite-check"})
 
@@ -282,7 +282,7 @@ def test_partial_to_full_to_uninstalled_lifecycle_is_idempotent(
     installation.succeeds("--skill", "cite-check", "--skip-mcp")
     installation.succeeds("--skip-mcp")
     installation.assert_visible(SKILLS)
-    assert (installation.targets["agents"] / "science-skills").is_symlink()
+    assert (installation.targets["agents"] / "research-harness").is_symlink()
     assert not (installation.targets["agents"] / "cite-check").is_symlink()
     installation.succeeds("--skip-mcp", uninstall=True)
     installation.assert_visible(set())
@@ -321,10 +321,10 @@ def test_collection_conversion_conflict_preserves_original_collection(
         "--skill", "cite-check", "--skip-mcp", uninstall=True
     )
     assert result.returncode != 0
-    assert (agents / "science-skills").is_symlink()
+    assert (agents / "research-harness").is_symlink()
     assert (
-        agents / "science-skills"
-    ).resolve() == installation.clone / "skills"
+        agents / "research-harness"
+    ).resolve() == installation.clone / "harness"
     assert (foreign / "owned").read_text() == "keep"
 
 
@@ -337,7 +337,7 @@ def test_legacy_antigravity_collection_migrates_without_losing_other_skills(
         json.dumps(
             {
                 "entries": [
-                    {"path": str(installation.clone / "skills")},
+                    {"path": str(installation.clone / "harness")},
                     foreign,
                 ],
                 "unrelated": {"enabled": True},
@@ -365,7 +365,7 @@ def test_unselected_foreign_link_and_receipt_survive_selective_install(
     installation.succeeds("--skill", "cite-check", "--skip-mcp")
     installation.assert_visible({"cite-check", "co-writer"})
     assert (agents / "unrelated").readlink() == foreign
-    receipt = json.loads((agents / ".science-skills-links.json").read_text())
+    receipt = json.loads((agents / ".research-harness-links.json").read_text())
     assert set(receipt) == {"cite-check", "co-writer"}
 
 
@@ -379,7 +379,7 @@ def test_collection_conversion_dry_run_preserves_all_files_and_links(
         json.dumps(
             {
                 "entries": [
-                    {"path": str(installation.clone / "skills")},
+                    {"path": str(installation.clone / "harness")},
                     {"path": "/foreign/skills"},
                 ],
                 "unrelated": True,
@@ -405,7 +405,7 @@ def test_equals_selection_spelling_roundtrips_through_uninstaller(
 def test_symlinked_source_skill_reruns_and_uninstalls_without_touching_source(
     installation: Installation,
 ) -> None:
-    source = installation.clone / "skills/co-writer"
+    source = installation.clone / "harness/co-writer"
     external = installation.root / "external valid skill"
     source.rename(external)
     source.symlink_to(external, target_is_directory=True)

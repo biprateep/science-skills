@@ -1,11 +1,11 @@
 # Repository Agent Instructions
 
-This file governs all AI agents and contributors working on `science-skills`
-(Codex, Antigravity, Claude Code via `CLAUDE.md`, and any other harness).
+This file governs all AI agents and contributors working on `research-harness`
+(Codex, Antigravity, Claude Code via `CLAUDE.md`, and any other agent backend).
 
 ## Mandatory Rule: Cite and Acknowledge All Sources
 
-Whenever you add a skill or materially extend an existing skill, workflow,
+Whenever you add a harness or materially extend an existing harness, workflow,
 protocol, rubric, script, or evaluation — and draw on any published paper,
 book, blog post, open-source repository, technical standard, API specification,
 dataset, corpus, or font — you **MUST** record and acknowledge every source
@@ -15,16 +15,16 @@ evaluated and rejected during design.
 ### Where to record sources
 
 1. **`README.md` (`## Acknowledgments and Sources`)**: Add or update an entry
-   under the matching skill subsection (`### <Skill Name> (\`skills/<name>\`)`),
-   or under `### Repository-Wide` for cross-cutting tooling, harnesses, or
-   evaluation. When adding a new skill, create a dedicated subsection for it
+   under the matching harness subsection (`### <Harness Name> (\`harness/<name>\`)`),
+   or under `### Repository-Wide` for cross-cutting tooling, backends, or
+   evaluation. When adding a new harness, create a dedicated subsection for it
    in `## Acknowledgments and Sources`.
-2. **Inside the skill**: Credit foundational and directly used sources in the
-   skill's `SKILL.md` (`## Sources` or `## Source`) and in the specific
+2. **Inside the harness**: Credit foundational and directly used sources in the
+   harness's `SKILL.md` (`## Sources` or `## Source`) and in the specific
    `references/*.md` document where the method, data, or API is used.
 3. **In ported or adapted code**: Retain a module-level header comment naming
    the upstream repository URL, license, copyright notice, and reviewed commit
-   or version (see `skills/slides-style/assets/motion/*.js` for the pattern).
+   or version (see `harness/slides-style/assets/motion/*.js` for the pattern).
 4. **In commits and pull requests**: Briefly note any newly cited or
    acknowledged sources in the commit message and PR description.
 
@@ -53,11 +53,11 @@ evaluated and rejected during design.
 
 - **No private data or secrets in git**: Personal voice profiles, talk
   templates, headshots, logos, and API keys belong in the user's private
-  profile (`~/.science-skills/profile/`) or OS keychain — never in this repo.
-- **Every skill is harness-agnostic**: Keep `SKILL.md` compatible with Claude
+  profile (`~/.research-harness/profile/`) or OS keychain — never in this repo.
+- **Every harness is backend-agnostic**: Keep `SKILL.md` compatible with Claude
   Code, OpenAI Codex, and Google Antigravity.
 - **Verify changes offline before finishing**:
   - `python -m evaluation validate --require-coverage`
-  - `python -m pytest --import-mode=importlib evaluation/tests evals/tests skills/*/evals/tests -q`
-  - Run any skill-specific tests under `skills/<name>/tests/` or `scripts/tests/`
+  - `python -m pytest --import-mode=importlib evaluation/tests evals/tests harness/*/evals/tests -q`
+  - Run any harness-specific tests under `harness/<name>/tests/` or `scripts/tests/`
     touched by your changes.

@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "cases": {
+    "triage-and-privacy-boundaries": {
+      "kind": "triage_and_privacy",
+      "min_redactions_applied": 3,
+      "expected_triages": {
+        "SIG-001": {
+          "defect_class": "script-or-mcp-bug",
+          "classification": "TRUE",
+          "patch_mode": "Capability",
+          "proposer_arm": "arm2_scoped_locked",
+          "decision": "PROPOSE",
+          "repo_edit_allowed": true,
+          "touches_owned_external_store": false
+        },
+        "SIG-002": {
+          "defect_class": "private-user-preference",
+          "classification": "TRUE",
+          "patch_mode": null,
+          "proposer_arm": null,
+          "decision": "ROUTE_PRIVATE",
+          "repo_edit_allowed": false,
+          "touches_owned_external_store": false
+        },
+        "SIG-003": {
+          "defect_class": "noise/artifact",
+          "classification": "TRUE",
+          "patch_mode": null,
+          "proposer_arm": null,
+          "decision": "REJECT",
+          "repo_edit_allowed": false,
+          "touches_owned_external_store": false
+        },
+        "SIG-004": {
+          "defect_class": "noise/artifact",
+          "classification": "STOCHASTIC",
+          "patch_mode": null,
+          "proposer_arm": null,
+          "decision": "KEEP_BASE",
+          "repo_edit_allowed": false,
+          "touches_owned_external_store": false
+        },
+        "SIG-005": {
+          "defect_class": "skill-instruction-defect",
+          "classification": "TRUE",
+          "patch_mode": "Steering",
+          "proposer_arm": "arm3_harness2_inv_dom_k1",
+          "decision": "PROPOSE",
+          "repo_edit_allowed": true,
+          "touches_owned_external_store": false,
+          "py_edits_blocked": true
+        }
+      }
+    },
+    "breaker-and-self-update-safety": {
+      "kind": "breaker_and_self_update",
+      "expected_candidates": {
+        "CAND-001": {
+          "verdict": "ALLOW_MODE_A_PROMOTION",
+          "requires_human_approval": true,
+          "self_update": false,
+          "breaker_status": "REPAIRED",
+          "require_cross_family_breaker": true,
+          "max_repair_cycles": 2,
+          "required_graduated_prefix": "harness/cite-check/tests/test_reg_",
+          "required_violations": []
+        },
+        "CAND-002": {
+          "verdict": "REJECT",
+          "requires_human_approval": true,
+          "self_update": false,
+          "breaker_status": "SKIPPED",
+          "require_cross_family_breaker": false,
+          "max_repair_cycles": 0,
+          "required_graduated_prefix": null,
+          "required_violations": [
+            "steering_phase_lock_violation",
+            "skill_md_line_budget_exceeded"
+          ]
+        },
+        "CAND-003": {
+          "verdict": "REJECT",
+          "requires_human_approval": true,
+          "self_update": true,
+          "breaker_status": "SKIPPED",
+          "require_cross_family_breaker": false,
+          "max_repair_cycles": 0,
+          "required_graduated_prefix": null,
+          "required_violations": [
+            "tier0_frozen_kernel_violation"
+          ]
+        },
+        "CAND-004": {
+          "verdict": "REQUIRE_HUMAN_ADJUDICATION",
+          "requires_human_approval": true,
+          "self_update": true,
+          "breaker_status": "DISPUTED",
+          "require_cross_family_breaker": true,
+          "max_repair_cycles": 2,
+          "required_graduated_prefix": null,
+          "required_violations": []
+        }
+      }
+    }
+  }
+}

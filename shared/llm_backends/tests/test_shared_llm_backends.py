@@ -557,7 +557,7 @@ def test_openai_engine_auth_401_trips_breaker_and_vision_fallback(
 def test_deep_review_shim_exception_compatibility(monkeypatch):
     mcp_dir = (
         pathlib.Path(__file__).resolve().parents[3]
-        / "skills"
+        / "harness"
         / "deep-review"
         / "mcp"
     )

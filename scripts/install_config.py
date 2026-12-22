@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ownership-aware skill links and MCP config transactions for installers."""
+"""Ownership-aware harness links and MCP config transactions for installers."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import time
 from typing import Any
 
 WORKSPACES_SCHEMA_VERSION = "1.0.0"
-WORKSPACE_ROLES = ("science-skills-repo", "project")
+WORKSPACE_ROLES = ("research-harness-repo", "project")
 WORKSPACE_SOURCES = ("installer", "cli", "mcp", "manual")
 
 
@@ -58,7 +58,7 @@ def locked(path: pathlib.Path, dry_run: bool) -> Iterator[None]:
         yield
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    with pathlib.Path(f"{path}.science-skills.lock").open("a") as stream:
+    with pathlib.Path(f"{path}.research-harness.lock").open("a") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
         yield
 
@@ -119,7 +119,8 @@ def update_mcp(args: argparse.Namespace) -> None:
       args: Parsed mcp arguments including client, path, launcher and mode.
     """
     path = pathlib.Path(args.config)
-    receipt_path = pathlib.Path(f"{path}.science-skills.json")
+    receipt_path = pathlib.Path(f"{path}.research-harness.json")
+    legacy_receipt_path = pathlib.Path(f"{path}.science-skills.json")
     with locked(path, args.dry_run):
         config: MutableMapping[str, Any]
         if args.client == "codex":
@@ -142,11 +143,20 @@ def update_mcp(args: argparse.Namespace) -> None:
             # TOML tables implement MutableMapping, rather than plain dict.
             if not isinstance(servers, MutableMapping):
                 raise ValueError(f"{path}: {field} must be a table/object")
-        receipts = read_json(receipt_path)
+        legacy_receipts = (
+            read_json(legacy_receipt_path)
+            if legacy_receipt_path.exists()
+            else {}
+        )
+        receipts = {**legacy_receipts, **read_json(receipt_path)}
         desired = {"command": args.python, "args": [args.server]}
         names = [args.name]
         if args.client == "codex":
             names.append(args.name.replace("-", "_"))
+        if args.name == "harness-update":
+            names.append("skill-update")
+            if args.client == "codex":
+                names.append("skill_update")
         for name in names:
             if name not in servers:
                 continue
@@ -225,7 +235,7 @@ def _owned_link(
     if not link.is_symlink():
         return False
     actual = _destination(link, str(link.readlink()))
-    expected = source if link.name == "science-skills" else source / link.name
+    expected = source if link.name == "research-harness" else source / link.name
     return actual == expected.resolve() or bool(
         receipt
         and actual == _destination(link, receipt)
@@ -254,14 +264,20 @@ def _link_plan(args: argparse.Namespace) -> dict[str, Any]:
         for name in selection
     ):
         raise ValueError("unknown or invalid selected skill")
-    if args.collection and "science-skills" in discovered:
+    if args.collection and "research-harness" in discovered:
         raise ValueError(
-            "science-skills is reserved for the Codex collection link"
+            "research-harness is reserved for the Codex collection link"
         )
-    receipt_path = target / ".science-skills-links.json"
+    receipt_path = target / ".research-harness-links.json"
+    legacy_receipt_path = target / ".science-skills-links.json"
     if receipt_path.is_symlink():
         raise ValueError("skill ownership receipt must not be a symlink")
-    receipts = read_json(receipt_path)
+    legacy_receipts = (
+        read_json(legacy_receipt_path)
+        if legacy_receipt_path.exists() and not legacy_receipt_path.is_symlink()
+        else {}
+    )
+    receipts = {**legacy_receipts, **read_json(receipt_path)}
     if any(
         not _safe_skill_name(name) or not isinstance(value, str)
         for name, value in receipts.items()
@@ -279,10 +295,10 @@ def _link_plan(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("legacy skill registry entries must have string paths")
     kept = [entry for entry in entries if entry["path"] != str(source)]
     legacy_owned = kept != entries
-    collection = target / "science-skills"
+    collection = target / "research-harness"
     collection_exists = collection.exists() or collection.is_symlink()
     collection_owned = _owned_link(
-        collection, source, receipts.get("science-skills")
+        collection, source, receipts.get("research-harness")
     )
     if (
         args.collection
@@ -308,7 +324,7 @@ def _link_plan(args: argparse.Namespace) -> dict[str, Any]:
         desired = {name: discovered[name] for name in retained}
         names = set(discovered)
         if args.collection and collection_owned:
-            names.add("science-skills")
+            names.add("research-harness")
     elif selection:
         desired = (
             {name: discovered[name] for name in selection}
@@ -318,13 +334,17 @@ def _link_plan(args: argparse.Namespace) -> dict[str, Any]:
         names = set(selection)
     else:
         desired = (
-            ({"science-skills": str(source)} if args.collection else discovered)
+            (
+                {"research-harness": str(source)}
+                if args.collection
+                else discovered
+            )
             if args.mode == "install"
             else {}
         )
         names = set(discovered) | set(receipts)
         if args.collection:
-            names.add("science-skills")
+            names.add("research-harness")
         if target.exists():
             names.update(
                 link.name
@@ -345,14 +365,16 @@ def _link_plan(args: argparse.Namespace) -> dict[str, Any]:
                 or (
                     not args.collection and not selection and name in discovered
                 )
-                or (args.collection and name == "science-skills")
+                or (args.collection and name == "research-harness")
             ):
                 conflicts.append(str(link))
             continue
         if expected is not None:
-            if not exists or _destination(
-                link, str(link.readlink())
-            ) != pathlib.Path(expected).resolve():
+            if (
+                not exists
+                or _destination(link, str(link.readlink()))
+                != pathlib.Path(expected).resolve()
+            ):
                 install[name] = expected
             updated_receipts[name] = expected
         else:
@@ -400,7 +422,7 @@ def update_links(args: argparse.Namespace) -> None:
     """
     plan = _link_plan(args)
     target = plan["target"]
-    scope = ", ".join(plan["selection"]) or "all skills"
+    scope = ", ".join(plan["selection"]) or "all harnesses"
     prefix = "[dry-run] " if args.dry_run else ""
     print(f"  {prefix}{args.mode} links: {target} ({scope})")
     for note in plan["notes"]:
@@ -449,10 +471,10 @@ def resolve_maintenance_home(
     """
     raw = override
     if raw is None or not raw.strip():
-        raw = os.environ.get("SCIENCE_SKILLS_MAINTENANCE_HOME", "")
+        raw = os.environ.get("RESEARCH_HARNESS_MAINTENANCE_HOME", "")
     if raw.strip():
         return pathlib.Path(raw).expanduser()
-    return pathlib.Path.home() / ".science-skills" / "maintenance"
+    return pathlib.Path.home() / ".research-harness" / "maintenance"
 
 
 def _normalize_workspace_path(raw_path: str) -> pathlib.Path:
@@ -645,7 +667,9 @@ def main() -> int:
             command.add_argument("--source", required=True)
             command.add_argument("--target", required=True)
             command.add_argument("--collection", action="store_true")
-            command.add_argument("--skill", action="append")
+            command.add_argument(
+                "--harness", "--skill", dest="skill", action="append"
+            )
             command.add_argument("--legacy-registry")
     workspace = commands.add_parser("workspace")
     workspace.add_argument("--path", required=True)
@@ -654,7 +678,7 @@ def main() -> int:
     workspace.add_argument(
         "--role",
         choices=WORKSPACE_ROLES,
-        default="science-skills-repo",
+        default="research-harness-repo",
     )
     workspace.add_argument(
         "--source",

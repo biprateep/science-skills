@@ -58,27 +58,27 @@ jobs:
       - name: Install declared test dependencies and selected SDK
         run: >-
           python -m pip install
-          -r skills/cite-check/mcp/requirements.txt
-          -r skills/co-scientist/mcp/requirements.txt
+          -r harness/cite-check/mcp/requirements.txt
+          -r harness/co-scientist/mcp/requirements.txt
           '${{ matrix.requirement }}' 'pytest>=8,<10'
       - name: Full citation regression (no skipped tests)
         run: >-
           timeout --signal=TERM --kill-after=10s 300s
-          python skills/cite-check/tests/run_regression.py
+          python harness/cite-check/tests/run_regression.py
           --sdk-major ${{ matrix.sdk }}
       - name: Offline citation CLI smoke
         run: |
           export CITE_CHECK_TEST_PYTHON="$(command -v python)"
-          timeout --signal=TERM --kill-after=10s 300s bash skills/cite-check/tests/verify_mcp.sh
+          timeout --signal=TERM --kill-after=10s 300s bash harness/cite-check/tests/verify_mcp.sh
       - name: Offline benchmark harness self-tests (zero network, zero skips)
         run: >-
           timeout --signal=TERM --kill-after=10s 120s
           python -m unittest discover
-          -s skills/cite-check/benchmarks/tests -p 'test_*.py' -v
+          -s harness/cite-check/benchmarks/tests -p 'test_*.py' -v
       - name: Installer and co-scientist integration
         if: matrix.integration
         run: |
           timeout --signal=TERM --kill-after=10s 300s python -m pytest scripts/tests -q
-          timeout --signal=TERM --kill-after=10s 300s python -m unittest discover -s skills/co-scientist/tests -p 'test_*.py' -v
+          timeout --signal=TERM --kill-after=10s 300s python -m unittest discover -s harness/co-scientist/tests -p 'test_*.py' -v
           export CITE_CHECK_TEST_PYTHON="$(command -v python)"
-          timeout --signal=TERM --kill-after=10s 300s bash skills/co-scientist/tests/verify_mcp.sh
+          timeout --signal=TERM --kill-after=10s 300s bash harness/co-scientist/tests/verify_mcp.sh

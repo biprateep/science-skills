@@ -15,8 +15,8 @@ INSTALL_SH = REPO_ROOT / "scripts" / "install.sh"
 ISOLATED_VARIABLES = (
     "CO_WRITER_HOME",
     "CO_WRITER_PROFILE_DIR",
-    "SCIENCE_SKILLS_PROFILE",
-    "SCIENCE_SKILLS_MAINTENANCE_HOME",
+    "RESEARCH_HARNESS_PROFILE",
+    "RESEARCH_HARNESS_MAINTENANCE_HOME",
 )
 
 
@@ -31,8 +31,8 @@ def _isolated_env(tmp_path: pathlib.Path) -> dict[str, str]:
     }
     env.update(
         {
-            "SCIENCE_SKILLS_PROFILE": str(tmp_path / "science-skills-profile"),
-            "SCIENCE_SKILLS_MAINTENANCE_HOME": str(tmp_path / "maintenance"),
+            "RESEARCH_HARNESS_PROFILE": str(tmp_path / "research-harness-profile"),
+            "RESEARCH_HARNESS_MAINTENANCE_HOME": str(tmp_path / "maintenance"),
             "CLAUDE_CONFIG_DIR": str(tmp_path / "claude"),
             "GEMINI_CONFIG_DIR": str(tmp_path / "gemini"),
             "CODEX_HOME": str(tmp_path / "codex"),
@@ -143,7 +143,7 @@ def test_install_clones_git_voice_profile_and_branch(
     check = subprocess.run(
         [
             sys.executable,
-            str(REPO_ROOT / "skills/co-writer/scripts/cowriter.py"),
+            str(REPO_ROOT / "harness/co-writer/scripts/cowriter.py"),
             "profile",
         ],
         env=env,
@@ -301,7 +301,7 @@ def test_install_clones_shared_profile_for_every_skill(
 
     res = _run_install(["--profile", f"file://{origin}"], env)
     assert res.returncode == 0, res.stdout + res.stderr
-    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    shared = pathlib.Path(env["RESEARCH_HARNESS_PROFILE"])
     assert (shared / ".git").is_dir()
     assert (shared / "slides" / "profile.json").is_file()
     store_profile = pathlib.Path(env["CO_WRITER_HOME"]) / "profile"
@@ -337,7 +337,7 @@ def test_reinstall_moves_old_clone_to_shared_location(
 
     res = _run_install([], env)
     assert res.returncode == 0, res.stdout + res.stderr
-    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    shared = pathlib.Path(env["RESEARCH_HARNESS_PROFILE"])
     assert (shared / ".git").is_dir()
     assert store_profile.is_symlink()
     assert store_profile.resolve() == shared.resolve()
@@ -369,7 +369,7 @@ def test_slides_only_install_links_profile_without_co_writer(
         timeout=30,
     )
     assert res.returncode == 0, res.stdout + res.stderr
-    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    shared = pathlib.Path(env["RESEARCH_HARNESS_PROFILE"])
     assert shared.is_symlink()
     assert shared.resolve() == local.resolve()
     assert not (pathlib.Path(env["CO_WRITER_HOME"]) / "profile").exists()
@@ -378,7 +378,7 @@ def test_slides_only_install_links_profile_without_co_writer(
 def test_deep_review_only_install_links_profile_without_touching_others(
     tmp_path: pathlib.Path,
 ) -> None:
-    """Installing deep-review alone links $SCIENCE_SKILLS_PROFILE cleanly."""
+    """Installing deep-review alone links $RESEARCH_HARNESS_PROFILE cleanly."""
     env = _isolated_env(tmp_path)
     local = tmp_path / "local-deep-review-profile"
     (local / "deep-review" / "personas" / "custom").mkdir(parents=True)
@@ -405,7 +405,7 @@ def test_deep_review_only_install_links_profile_without_touching_others(
         timeout=30,
     )
     assert res.returncode == 0, res.stdout + res.stderr
-    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    shared = pathlib.Path(env["RESEARCH_HARNESS_PROFILE"])
     assert shared.is_symlink()
     assert shared.resolve() == local.resolve()
     assert (shared / "deep-review" / "profile.yaml").is_file()
@@ -469,7 +469,7 @@ def test_reinstall_reports_origin_relinks_cowriter_and_matches_ssh_https(
 
     first = _run_install(["--profile", f"file://{origin}"], env)
     assert first.returncode == 0, first.stdout + first.stderr
-    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    shared = pathlib.Path(env["RESEARCH_HARNESS_PROFILE"])
     store_profile = pathlib.Path(env["CO_WRITER_HOME"]) / "profile"
     assert store_profile.is_symlink()
 
@@ -536,7 +536,7 @@ def test_switching_profile_backs_up_old_and_preserves_on_clone_failure(
 
     first = _run_install(["--profile", f"file://{origin_a}"], env)
     assert first.returncode == 0, first.stdout + first.stderr
-    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    shared = pathlib.Path(env["RESEARCH_HARNESS_PROFILE"])
 
     # Switching to a broken URL must fail cleanly without touching existing.
     bad = _run_install(
@@ -583,7 +583,7 @@ def test_interactive_tty_prompts_to_keep_and_pull_or_switch_profile(
 
     first = _run_install(["--profile", f"file://{origin_a}"], env)
     assert first.returncode == 0, first.stdout + first.stderr
-    shared = pathlib.Path(env["SCIENCE_SKILLS_PROFILE"])
+    shared = pathlib.Path(env["RESEARCH_HARNESS_PROFILE"])
 
     # Advance upstream origin_a to 0.6.0, then press Enter at the TTY prompt.
     (origin_a / "co-writer" / "core" / "voice-profile.md").write_text(
@@ -657,6 +657,6 @@ def test_noninteractive_fresh_install_and_hypothesis_gen_profile(
         timeout=30,
     )
     assert res.returncode == 0, res.stdout + res.stderr
-    shared = pathlib.Path(env_hg["SCIENCE_SKILLS_PROFILE"])
+    shared = pathlib.Path(env_hg["RESEARCH_HARNESS_PROFILE"])
     assert shared.is_symlink()
     assert shared.resolve() == local.resolve()

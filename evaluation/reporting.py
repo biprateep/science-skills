@@ -432,7 +432,7 @@ def _rate(fraction: dict[str, Any]) -> str:
 
 def _skill_table(summary: dict[str, Any]) -> list[str]:
     lines = [
-        "| Skill | Success / scheduled | Completion | Attempted "
+        "| Harness | Success / scheduled | Completion | Attempted "
         "| Fail | Error | Timeout | Blocked |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
@@ -457,7 +457,7 @@ def _coverage_text(summary: dict[str, Any]) -> list[str]:
         f"Manifest coverage: {_rate(coverage['manifest_coverage'])}.",
         f"Execution coverage: {_rate(coverage['execution_coverage'])}.",
         f"Missing manifests: {missing}.",
-        f"Skills not executed: {unexecuted}.",
+        f"Harnesses not executed: {unexecuted}.",
     ]
 
 

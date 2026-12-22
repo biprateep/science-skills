@@ -34,7 +34,7 @@ def mcp_args(tmp_path: pathlib.Path, client: str = "antigravity"):
 
 def links_args(tmp_path: pathlib.Path, collection: bool = False):
     """Builds an isolated two-skill collection."""
-    source = tmp_path / "clone/skills"
+    source = tmp_path / "clone/harness"
     for name in ("cite-check", "co-writer"):
         (source / name).mkdir(parents=True)
         (source / name / "SKILL.md").write_text("test skill")
@@ -62,7 +62,7 @@ def test_foreign_symlinks_survive_install_and_uninstall(
     foreign = tmp_path / "foreign"
     if not dangling:
         foreign.mkdir()
-    link = target / ("science-skills" if collection else "cite-check")
+    link = target / ("research-harness" if collection else "cite-check")
     link.symlink_to(foreign)
     for mode in ("install", "uninstall"):
         args.mode = mode
@@ -354,8 +354,8 @@ def test_shell_skill_install_and_uninstall(tmp_path: pathlib.Path) -> None:
     )
     env.pop("CO_WRITER_PROFILE_DIR", None)
     env["CO_WRITER_HOME"] = str(tmp_path / "co-writer")
-    env["SCIENCE_SKILLS_PROFILE"] = str(tmp_path / "profile")
-    env["SCIENCE_SKILLS_MAINTENANCE_HOME"] = str(tmp_path / "maintenance")
+    env["RESEARCH_HARNESS_PROFILE"] = str(tmp_path / "profile")
+    env["RESEARCH_HARNESS_MAINTENANCE_HOME"] = str(tmp_path / "maintenance")
     script = SOURCE.parent / "install.sh"
     for extra in ([], ["--uninstall"]):
         result = subprocess.run(
@@ -370,5 +370,5 @@ def test_shell_skill_install_and_uninstall(tmp_path: pathlib.Path) -> None:
             link = targets[key] / "skills/cite-check"
             assert link.is_symlink() is (not extra)
         assert (
-            targets["AGENTS_SKILLS_DIR"] / "science-skills"
+            targets["AGENTS_SKILLS_DIR"] / "research-harness"
         ).is_symlink() is (not extra)

@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "discovered_contracts": {
+    "co-writer": {
+      "schema_version": "1.0.0",
+      "skill": "co-writer",
+      "owned_external_stores": [
+        "$CO_WRITER_HOME",
+        "$RESEARCH_HARNESS_PROFILE/co-writer",
+        "~/.co-writer"
+      ],
+      "status_cmd": [
+        "{python}",
+        "{skill_dir}/scripts/cowriter.py",
+        "status",
+        "--brief"
+      ]
+    }
+  }
+}

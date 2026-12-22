@@ -15,7 +15,7 @@ DOCS_DIR = REPO_ROOT / "docs"
 INDEX_MD = DOCS_DIR / "index.md"
 DOCS_README = DOCS_DIR / "README.md"
 DOCS_REQUIREMENTS = DOCS_DIR / "requirements.txt"
-SKILLS_DIR = REPO_ROOT / "skills"
+HARNESS_DIR = REPO_ROOT / "harness"
 
 OBSOLETE_DOC_PATHS = (
     REPO_ROOT / "mkdocs.yml",
@@ -27,8 +27,8 @@ OBSOLETE_DOC_PATHS = (
     DOCS_DIR / "content",
 )
 
-SKILL_LINK_PATTERN = re.compile(
-    r"\]\([^)]*skills/([a-z0-9][a-z0-9_-]*)/SKILL\.md\)"
+HARNESS_LINK_PATTERN = re.compile(
+    r"\]\([^)]*harness/([a-z0-9][a-z0-9_-]*)/SKILL\.md\)"
 )
 REQUIREMENT_ZENSICAL_PATTERN = re.compile(
     r"^zensical\s*(?:==|>=|<=|~=|!=|>|<)",
@@ -90,15 +90,15 @@ def _extract_nav_paths(nav: Any) -> set[str]:
     return paths
 
 
-def _discover_skill_slugs() -> set[str]:
-    """Discovers every skill directory under skills/ containing SKILL.md.
+def _discover_harness_slugs() -> set[str]:
+    """Discovers every harness directory under harness/ containing SKILL.md.
 
     Returns:
-        Set of skill directory names containing a SKILL.md file.
+        Set of harness directory names containing a SKILL.md file.
     """
     return {
         entry.name
-        for entry in SKILLS_DIR.iterdir()
+        for entry in HARNESS_DIR.iterdir()
         if entry.is_dir() and (entry / "SKILL.md").is_file()
     }
 
@@ -179,21 +179,21 @@ def test_requirements_pins_zensical() -> None:
     )
 
 
-def test_all_skills_documented_in_index_md() -> None:
-    """Verifies 1:1 skill coverage between skills/*/SKILL.md and index.md."""
+def test_all_harnesses_documented_in_index_md() -> None:
+    """Verifies 1:1 harness coverage between harness/*/SKILL.md and index.md."""
     assert INDEX_MD.is_file(), "docs/index.md must exist"
-    discovered = _discover_skill_slugs()
-    assert discovered, "Expected at least one skill directory with SKILL.md"
+    discovered = _discover_harness_slugs()
+    assert discovered, "Expected at least one harness directory with SKILL.md"
 
     text = INDEX_MD.read_text(encoding="utf-8")
-    linked_slugs = set(SKILL_LINK_PATTERN.findall(text))
+    linked_slugs = set(HARNESS_LINK_PATTERN.findall(text))
     assert linked_slugs == discovered, (
-        f"Skill link mismatch in docs/index.md: "
+        f"Harness link mismatch in docs/index.md: "
         f"missing={sorted(discovered - linked_slugs)}, "
         f"extra={sorted(linked_slugs - discovered)}"
     )
     for slug in sorted(discovered):
-        assert slug in text, f"Skill slug {slug!r} missing from docs/index.md"
+        assert slug in text, f"Harness slug {slug!r} missing from docs/index.md"
 
 
 def test_index_md_sections_hygiene_and_benchmarks() -> None:
@@ -202,9 +202,9 @@ def test_index_md_sections_hygiene_and_benchmarks() -> None:
     lowered = text.lower()
 
     required_section_groups = (
-        ("overview / harnesses", ("overview", "supported harnesses")),
+        ("overview / backends", ("overview", "supported backends", "supported harnesses")),
         ("how it works", ("how it works",)),
-        ("skills", ("## skills",)),
+        ("harnesses", ("## harnesses", "## skills")),
         ("installation & usage", ("installation",)),
         ("benchmarks & evaluation", ("benchmarks", "evaluation")),
         ("maintaining", ("maintain",)),

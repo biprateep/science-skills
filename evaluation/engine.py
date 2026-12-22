@@ -58,7 +58,7 @@ def _copy(
 def _copy_skill(
     repo: pathlib.Path, skill: str, destination: pathlib.Path
 ) -> None:
-    source = repo / "skills" / skill
+    source = repo / "harness" / skill
     listed = subprocess.run(
         [
             "git",
@@ -70,7 +70,7 @@ def _copy_skill(
             "--exclude-standard",
             "-z",
             "--",
-            f"skills/{skill}/",
+            f"harness/{skill}/",
         ],
         capture_output=True,
         check=False,
@@ -82,7 +82,9 @@ def _copy_skill(
         return
     destination.mkdir(parents=True, exist_ok=True)
     for raw in sorted(set(listed.stdout.decode().split("\0")) - {""}):
-        relative = pathlib.Path(raw).relative_to(pathlib.Path("skills") / skill)
+        relative = pathlib.Path(raw).relative_to(
+            pathlib.Path("harness") / skill
+        )
         if any(
             part in EXCLUDED or part.startswith(".") for part in relative.parts
         ):
@@ -190,9 +192,9 @@ def _run_case(
             )
             return result
         for skill in dict.fromkeys((case.skill, *case.dependencies)):
-            _copy_skill(repo, skill, workspace / "skills" / skill)
+            _copy_skill(repo, skill, workspace / "harness" / skill)
         result["skill_content_sha256"] = contracts.tree_digest(
-            workspace / "skills"
+            workspace / "harness"
         )
         if "inputs" in spec:
             _copy(
@@ -203,7 +205,7 @@ def _run_case(
             case.manifest_dir, spec["prompt"]
         ).read_text(encoding="utf-8")
         prompt = (
-            f"Work in {workspace}. Follow skills/{case.skill}/SKILL.md "
+            f"Work in {workspace}. Follow harness/{case.skill}/SKILL.md "
             "and its relevant references.\n"
             "Do not read files outside this workspace for task answers "
             "or grading criteria.\n\n" + prompt
@@ -215,7 +217,8 @@ def _run_case(
             "workspace": str(workspace),
             "prompt_file": str(prompt_file),
             "response_file": str(response_file),
-            "skill_dir": str(workspace / "skills" / case.skill),
+            "skill_dir": str(workspace / "harness" / case.skill),
+            "harness_dir": str(workspace / "harness" / case.skill),
             "seed": str(seed),
         }
         if replay:
@@ -322,7 +325,7 @@ def run(
     output_root = output_root.resolve()
     if (
         output_root == repo
-        or output_root.is_relative_to(repo / "skills")
+        or output_root.is_relative_to(repo / "harness")
         or output_root.is_relative_to(repo / "evaluation")
         or output_root.is_relative_to(repo / "evals")
     ):

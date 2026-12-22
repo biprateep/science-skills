@@ -1,76 +1,77 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# science-skills installer — the one script. Clone the repo, run this, done.
+# research-harness installer — the one script. Clone the repo, run this, done.
 #
 #   bash scripts/install.sh              # install / refresh everything
-#   bash scripts/install.sh --skill cite-check  # one skill and its MCP
-#   bash scripts/install.sh --skill cite-check --skill co-writer  # selected skills
+#   bash scripts/install.sh --harness cite-check  # one harness and its MCP
+#   bash scripts/install.sh --harness cite-check --harness co-writer  # selected
 #   bash scripts/install.sh --profile /path/or/git-url [--profile-branch BR]
 #                                        # link or clone your private profile repo
-#   bash scripts/install.sh --uninstall --skill cite-check  # remove one skill
+#   bash scripts/install.sh --uninstall --harness cite-check  # remove one harness
 #   bash scripts/install.sh --uninstall  # remove what this script created
 #   bash scripts/install.sh --dry-run    # show what would change, touch nothing
-#   bash scripts/install.sh --skip-mcp   # skills only, no MCP toolbox
+#   bash scripts/install.sh --skip-mcp   # harnesses only, no MCP toolbox
 #   bash scripts/install.sh --skip-keys  # do not ask for registry API keys
 #   bash scripts/install.sh --uninstall --purge-keys   # …and forget stored keys
+#   (--skill is accepted as a compatibility alias for --harness.)
 #
-# Step 1 registers every skill in skills/ with each harness found on this
-# machine. With --skill, only the named skills are changed; dependencies
-# referenced by their instructions are not installed automatically.
+# Step 1 registers every harness in harness/ with each agent backend found on
+# this machine. With --harness, only the named harnesses are changed;
+# dependencies referenced by their instructions are not installed automatically.
 #
 # A selective Codex operation converts an owned collection link into individual
-# skill links while preserving already installed siblings. A default all-skill
-# install restores recursive collection discovery.
+# harness links while preserving already installed siblings. A default
+# all-harness install restores recursive collection discovery.
 #
-# Targets:
+# Targets (backend discovery directories keep the `skills/` path backends scan):
 #
-#   Claude Code  -> per-skill symlinks in  ~/.claude/skills/<name>
-#                   (no directory-registry exists; rerun to pick up new skills)
-#   Antigravity  -> per-skill symlinks in ~/.gemini/config/skills/<name>
-#                   (rerun to pick up new skills)
-#   OpenAI Codex -> one symlink  ~/.agents/skills/science-skills -> skills/
-#                   (scanned recursively — new skills appear with no rerun)
+#   Claude Code  -> per-harness symlinks in  ~/.claude/skills/<name>
+#                   (no directory-registry exists; rerun to pick up new harnesses)
+#   Antigravity  -> per-harness symlinks in ~/.gemini/config/skills/<name>
+#                   (rerun to pick up new harnesses)
+#   OpenAI Codex -> one symlink  ~/.agents/skills/research-harness -> harness/
+#                   (scanned recursively — new harnesses appear with no rerun)
 #
-# Step 2 runs the selected skills' mcp/setup_mcp.sh scripts (all by default),
-# which build each skill's Python
-# venv and registers its MCP server with each harness. This needs the network
+# Step 2 runs the selected harnesses' mcp/setup_mcp.sh scripts (all by default),
+# which build each harness's Python
+# venv and registers its MCP server with each backend. This needs the network
 # and takes a minute; --skip-mcp leaves it out. A toolbox that talks to
 # registries (cite-check) asks for its API keys here — input is not echoed,
-# secrets go to the OS keychain or a 0600 file, never into a harness config,
+# secrets go to the OS keychain or a 0600 file, never into a backend config,
 # and Enter skips a key so that source stays disabled. With no terminal the
 # questions are skipped; --skip-keys skips them explicitly. Enter or change
-# keys later with:  bash skills/cite-check/mcp/setup_mcp.sh --keys
+# keys later with:  bash harness/cite-check/mcp/setup_mcp.sh --keys
 #
 # Step 3 configures the private profile: the author-specific half of the
-# skills (co-writer's voice in co-writer/, slides' identity and assets in
+# harnesses (co-writer's voice in co-writer/, slides' identity and assets in
 # slides/), kept outside this public repo. It links a local profile repo or
-# clones a private git repo to ~/.science-skills/profile/ (with --profile /
+# clones a private git repo to ~/.research-harness/profile/ (with --profile /
 # --profile-branch, or an interactive prompt) and points co-writer's
 # ~/.co-writer/profile at it; with no private repo, co-writer starts a clean
-# v0.0.0 voice that grows from edits and the slides skills use their public
+# v0.0.0 voice that grows from edits and slides-style uses its public
 # defaults. A profile an older install cloned into ~/.co-writer/profile moves
-# to ~/.science-skills/profile once it holds per-skill folders. On reinstall,
+# to ~/.research-harness/profile once it holds per-harness folders. On reinstall,
 # a git-backed profile (cloned or symlinked) is fast-forwarded to the latest
 # upstream commit when the working tree is clean. --voice-profile and
 # --voice-branch remain as aliases. Profiles are never deleted on uninstall.
 #
-# Step 4 configures skill-update maintenance workspaces when skill-update is
-# selected (or on a default all-skill install): it auto-registers this
-# science-skills repository clone in ~/.science-skills/maintenance/workspaces.json
+# Step 4 configures harness-update maintenance workspaces when harness-update is
+# selected (or on a default all-harness install): it auto-registers this
+# research-harness repository clone in ~/.research-harness/maintenance/workspaces.json
 # while keeping all external project repositories strictly opt-in. Maintenance
 # state is never deleted on uninstall.
 #
-# Step 5 checks the command-line tools the skills run: uv (code-style formats,
+# Step 5 checks the command-line tools the harnesses run: uv (code-style formats,
 # lints and type-checks through it, and the toolboxes build faster with it)
 # and python3. A missing one is reported with how to install it; this script
 # installs neither.
 #
-# No skill file is copied: every harness reads the repo working tree, so a
-# `git pull` publishes skill edits immediately. Unrelated links and config
+# No harness file is copied: every backend reads the repo working tree, so a
+# `git pull` publishes edits immediately. Unrelated links and config
 # entries are left untouched.
 #
-# To update a machine: `git pull`, then rerun this script. It links skills
-# that are new since the last run, removes links to skills renamed or deleted
+# To update a machine: `git pull`, then rerun this script. It links harnesses
+# that are new since the last run, removes links to harnesses renamed or deleted
 # upstream, reinstalls each toolbox's requirements, fast-forwards a git-backed
 # co-writer voice profile and repeats the tool check.
 #
@@ -78,14 +79,14 @@
 # (default ~/.gemini/config), CODEX_HOME (default ~/.codex),
 # AGENTS_SKILLS_DIR (default ~/.agents/skills, where Codex finds user skills),
 # CO_WRITER_HOME (default ~/.co-writer), CO_WRITER_PROFILE_DIR,
-# SCIENCE_SKILLS_PROFILE (default ~/.science-skills/profile), and
-# SCIENCE_SKILLS_MAINTENANCE_HOME (default ~/.science-skills/maintenance).
+# RESEARCH_HARNESS_PROFILE (default ~/.research-harness/profile), and
+# RESEARCH_HARNESS_MAINTENANCE_HOME (default ~/.research-harness/maintenance).
 # Set any of them to a path to target a custom install.
 # ==============================================================================
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SKILLS_DIR="$REPO_ROOT/skills"
+HARNESS_DIR="$REPO_ROOT/harness"
 
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 AG_DIR="${GEMINI_CONFIG_DIR:-$HOME/.gemini/config}"
@@ -136,19 +137,20 @@ while [ "$#" -gt 0 ]; do
                 echo "--profile-branch requires a branch name" >&2
                 exit 1
             fi ;;
-        --skill)
+        --harness|--skill)
             if [ "$#" -eq 0 ] || [ -z "$1" ] || [[ "$1" == --* ]]; then
-                echo "--skill requires a skill name" >&2
+                echo "$arg requires a harness name" >&2
                 exit 1
             fi
             SELECTED_SKILLS+=("$1")
             shift ;;
-        --skill=*)
-            if [ -z "${arg#--skill=}" ]; then
-                echo "--skill requires a skill name" >&2
+        --harness=*|--skill=*)
+            val="${arg#*=}"
+            if [ -z "$val" ]; then
+                echo "${arg%%=*} requires a harness name" >&2
                 exit 1
             fi
-            SELECTED_SKILLS+=("${arg#--skill=}") ;;
+            SELECTED_SKILLS+=("$val") ;;
         # The header runs from line 2 to the line before `set -euo pipefail`.
         -h|--help)    sed -n '2,/^set -euo pipefail$/p' "${BASH_SOURCE[0]}" \
                           | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -162,11 +164,11 @@ run() {  # execute, or just narrate under --dry-run
 # Past tense for a real run, conditional for a dry run: "linked" vs "would link".
 said() { if [ "$DRY_RUN" = 1 ]; then echo "would $2"; else echo "$1"; fi; }
 
-# --- discover installable skills ----------------------------------------------
-# A directory is a skill only if it has SKILL.md; drafts are skipped, not failed.
+# --- discover installable harnesses -------------------------------------------
+# A directory is a harness only if it has SKILL.md; drafts are skipped, not failed.
 SKILLS=()
 SKIPPED=()
-for d in "$SKILLS_DIR"/*/; do
+for d in "$HARNESS_DIR"/*/; do
     [ -d "$d" ] || continue
     name="$(basename "$d")"
     if [ -f "$d/SKILL.md" ]; then SKILLS+=("$name"); else SKIPPED+=("$name"); fi
@@ -180,7 +182,7 @@ if [ "${#SELECTED_SKILLS[@]}" -gt 0 ]; then
             [ "$selected" = "$name" ] && found=1
         done
         if [ "$found" = 0 ]; then
-            echo "unknown skill: $selected (available: ${SKILLS[*]})" >&2
+            echo "unknown harness: $selected (available: ${SKILLS[*]})" >&2
             exit 1
         fi
         duplicate=0
@@ -194,18 +196,18 @@ if [ "${#SELECTED_SKILLS[@]}" -gt 0 ]; then
 fi
 
 if [ "$MODE" = install ] && [ "${#SKILLS[@]}" -eq 0 ]; then
-    echo "error: no skills with a SKILL.md found under $SKILLS_DIR" >&2
+    echo "error: no harnesses with a SKILL.md found under $HARNESS_DIR" >&2
     exit 1
 fi
 
-echo "== science-skills $MODE =="
-echo "  repo:   $REPO_ROOT"
-if [ "${#SKILLS[@]}" -gt 0 ]; then echo "  skills: ${SKILLS[*]}"; fi
+echo "== research-harness $MODE =="
+echo "  repo:      $REPO_ROOT"
+if [ "${#SKILLS[@]}" -gt 0 ]; then echo "  harnesses: ${SKILLS[*]}"; fi
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
     echo "  skipped (no SKILL.md): ${SKIPPED[*]}"
 fi
 
-# Skill links are ownership-checked by the same transaction helper as MCPs.
+# Harness links are ownership-checked by the same transaction helper as MCPs.
 CONFIG_HELPER="$REPO_ROOT/scripts/install_config.py"
 LINK_FAILED=0
 link_skills() {
@@ -214,9 +216,9 @@ link_skills() {
     local options=()
     [ "$DRY_RUN" = 1 ] && options+=(--dry-run)
     for selected in ${SELECTED_SKILLS+"${SELECTED_SKILLS[@]}"}; do
-        options+=(--skill "$selected")
+        options+=(--harness "$selected")
     done
-    if ! python3 "$CONFIG_HELPER" links --source "$SKILLS_DIR" \
+    if ! python3 "$CONFIG_HELPER" links --source "$HARNESS_DIR" \
             --target "$target" --mode "$MODE" \
             ${options+"${options[@]}"} "$@"; then
         LINK_FAILED=1
@@ -258,7 +260,7 @@ fi
 # and are just as idempotent, so a rerun is cheap.
 MCP_SCRIPTS=()
 for name in "${SKILLS[@]}"; do
-    setup="$SKILLS_DIR/$name/mcp/setup_mcp.sh"
+    setup="$HARNESS_DIR/$name/mcp/setup_mcp.sh"
     [ -f "$setup" ] && MCP_SCRIPTS+=("$setup")
 done
 
@@ -288,13 +290,13 @@ elif [ "${#MCP_SCRIPTS[@]}" -gt 0 ]; then
 fi
 
 # ==============================================================================
-# Private profile — lives outside science-skills in ~/.science-skills/profile
+# Private profile — lives outside research-harness in ~/.research-harness/profile
 # ==============================================================================
 COWRITER_SELECTED=0
 for name in "${SKILLS[@]}"; do
     [ "$name" = "co-writer" ] && COWRITER_SELECTED=1
 done
-COWRITER_SCRIPT="$SKILLS_DIR/co-writer/scripts/cowriter.py"
+COWRITER_SCRIPT="$HARNESS_DIR/co-writer/scripts/cowriter.py"
 VOICE_FAILED=0
 VOICE_ERROR=""
 
@@ -780,13 +782,13 @@ configure_profile() {
     fi
 }
 
-SHARED_PROFILE="$(expand_tilde "${SCIENCE_SKILLS_PROFILE:-$HOME/.science-skills/profile}")"
+SHARED_PROFILE="$(expand_tilde "${RESEARCH_HARNESS_PROFILE:-$HOME/.research-harness/profile}")"
 [ -f "$COWRITER_SCRIPT" ] || COWRITER_SELECTED=0
 PROFILE_SELECTED="$COWRITER_SELECTED"
 for name in "${SKILLS[@]}"; do
     case "$name" in
         slides-style|deep-review|hypothesis-gen)
-            [ -d "$SKILLS_DIR/$name" ] && PROFILE_SELECTED=1 ;;
+            [ -d "$HARNESS_DIR/$name" ] && PROFILE_SELECTED=1 ;;
     esac
 done
 if [ "$PROFILE_SELECTED" = 1 ]; then
@@ -794,24 +796,24 @@ if [ "$PROFILE_SELECTED" = 1 ]; then
 elif [ -n "$VOICE_PROFILE" ] && [ "$MODE" = install ]; then
     echo ""
     echo "-- Private profile"
-    echo "    skipped: no selected skill reads it (${SKILLS[*]})"
+    echo "    skipped: no selected harness reads it (${SKILLS[*]})"
 fi
 
 # ==============================================================================
-# Maintenance workspaces — lives outside science-skills in
-# ~/.science-skills/maintenance/workspaces.json (external projects stay opt-in)
+# Maintenance workspaces — lives outside research-harness in
+# ~/.research-harness/maintenance/workspaces.json (external projects stay opt-in)
 # ==============================================================================
-SKILL_UPDATE_SELECTED=0
+HARNESS_UPDATE_SELECTED=0
 for name in "${SKILLS[@]}"; do
-    [ "$name" = "skill-update" ] && [ -d "$SKILLS_DIR/$name" ] \
-        && SKILL_UPDATE_SELECTED=1
+    [ "$name" = "harness-update" ] && [ -d "$HARNESS_DIR/$name" ] \
+        && HARNESS_UPDATE_SELECTED=1
 done
-MAINTENANCE_HOME="$(expand_tilde "${SCIENCE_SKILLS_MAINTENANCE_HOME:-$HOME/.science-skills/maintenance}")"
+MAINTENANCE_HOME="$(expand_tilde "${RESEARCH_HARNESS_MAINTENANCE_HOME:-$HOME/.research-harness/maintenance}")"
 MAINTENANCE_FAILED=0
 
 configure_maintenance() {
     echo ""
-    echo "-- Maintenance workspaces (skill-update)"
+    echo "-- Maintenance workspaces (harness-update)"
     if [ "$MODE" = uninstall ]; then
         echo "    kept at $MAINTENANCE_HOME (private maintenance state is never deleted on uninstall)"
         return
@@ -819,7 +821,7 @@ configure_maintenance() {
     local options=(
         --path "$REPO_ROOT"
         --maintenance-home "$MAINTENANCE_HOME"
-        --role science-skills-repo
+        --role research-harness-repo
         --source installer
     )
     [ "$DRY_RUN" = 1 ] && options+=(--dry-run)
@@ -828,7 +830,7 @@ configure_maintenance() {
     fi
 }
 
-if [ "$SKILL_UPDATE_SELECTED" = 1 ]; then
+if [ "$HARNESS_UPDATE_SELECTED" = 1 ]; then
     configure_maintenance
 fi
 
@@ -884,18 +886,18 @@ elif [ "$MODE" = uninstall ]; then
     echo "Uninstalled. Restart each harness to drop the skills from its menu."
     echo "The repo itself is untouched — delete this clone by hand if you want it gone."
 else
-    echo "Done. Skills load at the NEXT session start of each harness."
+    echo "Done. Harnesses load at the NEXT session start of each backend."
     if [ "${#SELECTED_SKILLS[@]}" -gt 0 ]; then
         printf 'To refresh this selection: git pull && bash scripts/install.sh'
-        for selected in "${SELECTED_SKILLS[@]}"; do printf ' --skill %q' "$selected"; done
+        for selected in "${SELECTED_SKILLS[@]}"; do printf ' --harness %q' "$selected"; done
         echo
-        echo "Referenced collaborator skills are separate selections; install them when their capabilities are needed."
+        echo "Referenced collaborator harnesses are separate selections; install them when their capabilities are needed."
     else
         echo "To update this machine later:  git pull && bash scripts/install.sh"
-        echo "(new skills get linked into Claude Code and Antigravity; Codex finds them automatically)."
+        echo "(new harnesses get linked into Claude Code and Antigravity; Codex finds them automatically)."
     fi
     echo "Registry API keys (cite-check) can be entered or changed any time with:"
-    echo "  bash skills/cite-check/mcp/setup_mcp.sh --keys"
+    echo "  bash harness/cite-check/mcp/setup_mcp.sh --keys"
     if [ "$VOICE_FAILED" = 0 ] && [ "$PROFILE_SELECTED" = 1 ]; then
         if [ -d "$SHARED_PROFILE" ]; then
             echo "Private profile: $(describe_profile_path "$SHARED_PROFILE")"
@@ -903,11 +905,11 @@ else
         if [ "$COWRITER_SELECTED" = 1 ] && [ -f "$COWRITER_SCRIPT" ]; then
             cw_target="${CO_WRITER_PROFILE_DIR:-${CO_WRITER_HOME:-$HOME/.co-writer}/profile}"
             echo "Co-Writer voice profile: $(describe_profile_path "$cw_target")"
-            echo "  python3 skills/co-writer/scripts/cowriter.py profile"
+            echo "  python3 harness/co-writer/scripts/cowriter.py profile"
         fi
     fi
-    if [ "$SKILL_UPDATE_SELECTED" = 1 ]; then
-        echo "Skill-update workspace registry lives at $MAINTENANCE_HOME/workspaces.json"
+    if [ "$HARNESS_UPDATE_SELECTED" = 1 ]; then
+        echo "Harness-update workspace registry lives at $MAINTENANCE_HOME/workspaces.json"
         echo "  (this clone is registered; external project repos remain opt-in)."
     fi
 fi

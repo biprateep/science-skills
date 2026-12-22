@@ -1,21 +1,21 @@
-# Science Skills
+# Research Harness
 
-This repository contains a collection of AI agent skills tailored for scientific research: brainstorming, mathematical derivation, prototyping, code style, publication figures, presentation slides, citation integrity, technical peer review and paper writing.
+This repository contains a collection of AI agent harnesses tailored for scientific research: brainstorming, mathematical derivation, prototyping, code style, publication figures, presentation slides, citation integrity, technical peer review and paper writing.
 
-**Documentation:** Browse the [project documentation site](https://biprateep.github.io/science-skills/) (maintained via [docs/README.md](docs/README.md)).
+**Documentation:** Browse the [project documentation site](https://biprateep.github.io/research-harness/) (maintained via [docs/README.md](docs/README.md)).
 
 ## Note on Customization
 
 > [!WARNING]
 > **Not General Purpose**
-> These tools and skills are highly customized to suit the specific physics, mathematics, statistics, and AI research needs of the creator. They are not intended as general-purpose, out-of-the-box solutions for all use cases.
+> These tools and harnesses are highly customized to suit the specific physics, mathematics, statistics, and AI research needs of the creator. They are not intended as general-purpose, out-of-the-box solutions for all use cases.
 
 ## Agent Compatibility
 
-Every skill here is **harness-agnostic**: a single `SKILL.md` runs on **Claude
+Every harness here is **backend-agnostic**: a single `SKILL.md` runs on **Claude
 Code**, **OpenAI Codex**, **Google Antigravity** and other harnesses. The five
 that ship an MCP toolbox (`co-scientist`, `cite-check`, `deep-review`,
-`hypothesis-gen`, `skill-update`) carry a *Harness Adapter* — a capability map
+`hypothesis-gen`, `harness-update`) carry a *Harness Adapter* — a capability map
 at the top of the skill that the agent resolves to its own tools at runtime,
 with a CLI fallback that runs the same code. The
 others (`code-style`, `co-writer`, `jupytext`, `plot-style`, `slides-style`)
@@ -27,16 +27,16 @@ to further frameworks by adding a column to a map.
 
 ## Evaluation
 
-All current and future skills share a [behavioral evaluation framework](evals/README.md).
+All current and future harnesses share a [behavioral evaluation framework](evals/README.md).
 It discovers per-skill task manifests, runs repeatable trials, reports separate
 quality and reliability metrics, and compares compatible baselines. CI checks
 offline fixtures and graders; live Claude Code, Codex, and Antigravity runners
 require explicit opt-in. Replay calibration is never reported as agent performance.
 Generated evaluation runs and local runner settings are ignored by Git.
 
-Cite-check also has a [native MCP regression matrix](skills/cite-check/references/regression-ci.md)
+Cite-check also has a [native MCP regression matrix](harness/cite-check/references/regression-ci.md)
 covering both SDK generations, with separate opt-in live-provider smoke checks,
-plus a repeatable [public benchmarking suite](skills/cite-check/benchmarks/README.md)
+plus a repeatable [public benchmarking suite](harness/cite-check/benchmarks/README.md)
 (Track A reference existence on HALLMARK v1.2 / CiteAudit / PaperAudit-Bench;
 Track B retrieval, coordinate-tag grounding and claim-support entailment on
 SciFact / SciFact-Open / HealthVer) that runs automatically on every
@@ -48,19 +48,19 @@ SciFact / SciFact-Open / HealthVer) that runs automatically on every
 Clone the repo anywhere, then run the one script:
 
 ```sh
-git clone https://github.com/biprateep/science-skills.git
-bash science-skills/scripts/install.sh
+git clone https://github.com/biprateep/research-harness.git
+bash research-harness/scripts/install.sh
 ```
 
 To install only one skill, select it explicitly:
 
 ```sh
-bash science-skills/scripts/install.sh --skill cite-check
+bash research-harness/scripts/install.sh --harness cite-check
 # Or select a small set; repeated names are handled once:
-bash science-skills/scripts/install.sh --skill cite-check --skill co-writer
+bash research-harness/scripts/install.sh --harness cite-check --harness co-writer
 ```
 
-Without `--skill`, the script installs or refreshes all discovered skills as
+Without `--harness`, the script installs or refreshes all discovered skills as
 before. A selection changes only those skills and their MCP toolboxes; it does
 not remove previously installed siblings or automatically install skills named
 as collaborators in a skill's instructions. Select those collaborators too
@@ -68,27 +68,27 @@ when their capabilities are needed. Unknown names are rejected before changes.
 
 The script does five things, and skips whatever this machine does not have:
 
-1. **Registers the selected skills** (all by default) in `skills/` with each harness it finds:
+1. **Registers the selected skills** (all by default) in `harness/` with each harness it finds:
 
    | Harness | Mechanism | Picks up new skills |
    | :--- | :--- | :--- |
    | **Claude Code** | symlinks in `~/.claude/skills/<name>` | rerun the script |
    | **Google Antigravity** | symlinks in `~/.gemini/config/skills/<name>` | rerun the script |
-   | **OpenAI Codex, all skills** | one symlink `~/.agents/skills/science-skills` → `skills/` | automatically |
+   | **OpenAI Codex, all skills** | one symlink `~/.agents/skills/research-harness` → `harness/` | automatically |
    | **OpenAI Codex, selected skills** | per-skill symlinks in `~/.agents/skills/<name>` | rerun with the desired selection |
 
 2. **Builds and registers the MCP toolboxes** that selected skills ship (`co-scientist`,
-   `cite-check`, `deep-review`, `hypothesis-gen`, and `skill-update`): one `.venv` per toolbox, then an entry in Claude Code
+   `cite-check`, `deep-review`, `hypothesis-gen`, and `harness-update`): one `.venv` per toolbox, then an entry in Claude Code
    (user-scope `~/.claude.json`), OpenAI Codex (`~/.codex/config.toml`) and Antigravity
    (`~/.gemini/config/mcp_config.json`, read by the app, the IDE and the `agy`
-   CLI alike). When `skill-update` is among the selected skills, the installer
-   also idempotently registers this `science-skills` clone in
-   `~/.science-skills/maintenance/workspaces.json` (or
-   `$SCIENCE_SKILLS_MAINTENANCE_HOME/workspaces.json`) while keeping all
+   CLI alike). When `harness-update` is among the selected skills, the installer
+   also idempotently registers this `research-harness` clone in
+   `~/.research-harness/maintenance/workspaces.json` (or
+   `$RESEARCH_HARNESS_MAINTENANCE_HOME/workspaces.json`) while keeping all
    external project repositories strictly opt-in; uninstall never deletes
    private maintenance state. This step needs the network and takes a minute —
    pass `--skip-mcp` to leave it out, or run
-   `bash skills/co-scientist/mcp/setup_mcp.sh` on its own later.
+   `bash harness/co-scientist/mcp/setup_mcp.sh` on its own later.
 
 3. **Asks for registry API keys** that a toolbox can use (cite-check: a NASA
    ADS token, a contact e-mail for the Crossref/OpenAlex polite pools, and
@@ -101,7 +101,7 @@ The script does five things, and skips whatever this machine does not have:
    line, or this repo. Press Enter to skip a key and that source simply stays
    off while the others work. With no terminal the questions are skipped;
    `--skip-keys` skips them explicitly. Enter or change keys later with
-   `bash skills/cite-check/mcp/setup_mcp.sh --keys`.
+   `bash harness/cite-check/mcp/setup_mcp.sh --keys`.
 
 4. **Sets up your private profile** (when `co-writer`, `slides-style`,
    `deep-review`, or `hypothesis-gen` is installed). The skills here are general purpose;
@@ -112,7 +112,7 @@ The script does five things, and skips whatever this machine does not have:
    (optional named reviewer personas, custom rubrics and saved CLI backend
    presets), and `hypothesis-gen/` (saved multi-CLI routing presets and
    custom domain adapters). It is cloned or linked
-   at `~/.science-skills/profile/` (or `$SCIENCE_SKILLS_PROFILE`), and
+   at `~/.research-harness/profile/` (or `$RESEARCH_HARNESS_PROFILE`), and
    co-writer's `~/.co-writer/profile/` points at it. Interactively, enter a
    local path or private git repo URL (and optional branch), or press Enter
    to go without one: co-writer then starts a blank `v0.0.0` voice that
@@ -134,29 +134,29 @@ The script does five things, and skips whatever this machine does not have:
 No skill file is copied — every harness reads this working tree, so a `git pull`
 publishes skill edits immediately, with no reinstall. The script is idempotent,
 never touches unrelated skills, MCP servers or config entries, and understands
-`--skill NAME`, `--profile PATH|URL`, `--profile-branch BRANCH`,
+`--harness NAME`, `--profile PATH|URL`, `--profile-branch BRANCH`,
 `--dry-run`, `--skip-mcp`, `--skip-keys` and `--help`. Set `CLAUDE_CONFIG_DIR`,
 `GEMINI_CONFIG_DIR`, `CODEX_HOME`, `AGENTS_SKILLS_DIR`, `CO_WRITER_HOME`,
-`CO_WRITER_PROFILE_DIR`, `SCIENCE_SKILLS_PROFILE`, or
-`SCIENCE_SKILLS_MAINTENANCE_HOME` to target a non-default install location.
+`CO_WRITER_PROFILE_DIR`, `RESEARCH_HARNESS_PROFILE`, or
+`RESEARCH_HARNESS_MAINTENANCE_HOME` to target a non-default install location.
 
 To undo all of it — symlinks, config entries, MCP registrations and the
 toolbox venvs — run the matching uninstaller, which takes the same flags
-(stored API keys are kept; `bash skills/cite-check/mcp/setup_mcp.sh --uninstall
+(stored API keys are kept; `bash harness/cite-check/mcp/setup_mcp.sh --uninstall
 --purge-keys` forgets them too):
 
 ```sh
-bash science-skills/scripts/uninstall.sh --dry-run   # see what would go
-bash science-skills/scripts/uninstall.sh             # do it
+bash research-harness/scripts/uninstall.sh --dry-run   # see what would go
+bash research-harness/scripts/uninstall.sh             # do it
 ```
 
 To remove one skill and only its MCP toolbox, use the same selection:
 
 ```sh
-bash science-skills/scripts/uninstall.sh --skill cite-check --dry-run
-bash science-skills/scripts/uninstall.sh --skill cite-check
+bash research-harness/scripts/uninstall.sh --harness cite-check --dry-run
+bash research-harness/scripts/uninstall.sh --harness cite-check
 # Equivalent entry point:
-bash science-skills/scripts/install.sh --uninstall --skill cite-check
+bash research-harness/scripts/install.sh --uninstall --harness cite-check
 ```
 
 `--skip-mcp` keeps the selected toolbox registered. Stored API keys remain unless
@@ -171,12 +171,12 @@ rule. Unrelated links and conflicting user-owned paths are not overwritten.
 These conversions do not edit the repository's skill files.
 
 After a selective Codex operation, future skills added to the repository are
-not automatically installed. Rerun with `--skill NAME` to add one, or rerun
+not automatically installed. Rerun with `--harness NAME` to add one, or rerun
 without selectors to restore the all-skills collection. Existing linked skill
 edits still appear through `git pull`. Use `--dry-run` to inspect the scope
 without changing links, receipts, MCP registrations or environments.
 
-A directory under `skills/` is installed only if it contains a `SKILL.md`;
+A directory under `harness/` is installed only if it contains a `SKILL.md`;
 work-in-progress folders are reported and skipped.
 
 **MCP servers load at the next session start**, and so do skills in Codex and
@@ -185,19 +185,19 @@ picks up skill edits inside a running session). To confirm the install took:
 
 ```sh
 ls -l ~/.claude/skills                                                                         # one symlink per skill into this repo
-claude mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen|skill-update'    # ✔ Connected
-codex mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen|skill-update'     # enabled
+claude mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen|harness-update'    # ✔ Connected
+codex mcp list | grep -E 'co-scientist|cite-check|deep-review|hypothesis-gen|harness-update'     # enabled
 ```
 
-In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/deep-review`, `/hypothesis-gen`, `/skill-update`, `/co-writer`,
+In a fresh Claude Code session, `/co-scientist`, `/cite-check`, `/deep-review`, `/hypothesis-gen`, `/harness-update`, `/co-writer`,
 `/code-style`, `/jupytext`, `/plot-style` and `/slides-style` should appear; in Codex they are
 listed to the agent and can be named in a prompt (`$co-scientist`, …); in
 Antigravity the skills show up in the skills menu.
 
 cite-check uses NASA ADS when a token was entered at install time (astronomy
-search and ADS BibTeX exports); `bash skills/cite-check/mcp/setup_mcp.sh --keys`
-adds or changes it, and `python skills/cite-check/mcp/server.py keys list`
-shows what is configured — see `skills/cite-check/references/registries.md`.
+search and ADS BibTeX exports); `bash harness/cite-check/mcp/setup_mcp.sh --keys`
+adds or changes it, and `python harness/cite-check/mcp/server.py keys list`
+shows what is configured — see `harness/cite-check/references/registries.md`.
 
 For other harnesses (Cursor, …) place or reference the skill
 folder wherever that agent discovers instructions — the Harness Adapter maps the
@@ -228,15 +228,15 @@ what Codex may do unattended, so the installer leaves this choice to you.
 On each machine where the skills are installed, pull and rerun the installer:
 
 ```sh
-git -C science-skills pull
-bash science-skills/scripts/install.sh
+git -C research-harness pull
+bash research-harness/scripts/install.sh
 ```
 
 The pull alone makes edits to existing skills live. The rerun covers what a
 pull cannot: it links skills that are new since the last run into Claude Code
 and Antigravity,
 removes the links of skills renamed or deleted upstream, reinstalls each MCP
-toolbox's requirements, and repeats the tool check. Codex scans `skills/`
+toolbox's requirements, and repeats the tool check. Codex scans `harness/`
 automatically. As always, start a new session to load the changes.
 
 Installers preserve foreign directories, links (including dangling links),
@@ -253,7 +253,7 @@ Windows installation is not supported by these Bash scripts.
 
 ## Featured Skills
 
-### Co-Scientist (`skills/co-scientist`)
+### Co-Scientist (`harness/co-scientist`)
 A scientific research partner that develops an idea into grounded, verified,
 written-up work. It is built around one rule — **verify substance, don't just
 perform process** — and features:
@@ -279,17 +279,17 @@ perform process** — and features:
   code-style's, and report prose co-writer's. Each is loaded when its portion
   of the run begins, so an update to any of them reaches co-scientist with no
   edit to it.
-- **MCP Toolbox** (`skills/co-scientist/mcp/`): the enforcement-critical core —
+- **MCP Toolbox** (`harness/co-scientist/mcp/`): the enforcement-critical core —
   step-chain CAS verification, file-locked manifest
   state, figure validation, and a gate-enforcing report compiler — implemented
   as an MCP server, so verdicts come from code the agent cannot narrate around.
   `scripts/install.sh` builds and registers it in every harness found on the
-  machine; `bash skills/co-scientist/mcp/setup_mcp.sh` does the same step alone.
+  machine; `bash harness/co-scientist/mcp/setup_mcp.sh` does the same step alone.
   The skill self-bootstraps: if the tools are absent at run time it runs this
   script itself and falls back to the identical CLI interface
   (`mcp/server.py call <tool> '<json>'`) for the current session.
 
-### Cite-Check (`skills/cite-check`)
+### Cite-Check (`harness/cite-check`)
 Citation integrity for anything the agent writes with references, grown out
 of co-scientist's former `resolve_citation` tool and hardened against the ways an LLM
 bibliography actually fails:
@@ -333,15 +333,15 @@ bibliography actually fails:
   claims; `correction_report` emits Markdown, JSON validated against
   `references/schemas/*.schema.json`, and a self-contained zero-JS CSP-locked
   tabbed HTML report.
-- **Release-triggered public benchmarks** ([`skills/cite-check/benchmarks/`](skills/cite-check/benchmarks/README.md)):
+- **Release-triggered public benchmarks** ([`harness/cite-check/benchmarks/`](harness/cite-check/benchmarks/README.md)):
   tracks precision, recall, F1, false-positive rate, retrieval containment, and
   grounding compliance across HALLMARK v1.2, CiteAudit, SciFact, and HealthVer,
   running automatically on every release tag (`compare` diffs any two runs).
-- **MCP Toolbox** (`skills/cite-check/mcp/`), installed and registered by
+- **MCP Toolbox** (`harness/cite-check/mcp/`), installed and registered by
   `scripts/install.sh`; `co-writer`, `co-scientist` and `deep-review` are meant to call it
   rather than verify citations themselves (`references/integration.md`).
 
-### Deep Review (`skills/deep-review`)
+### Deep Review (`harness/deep-review`)
 Evidence-first, multi-perspective peer review and technical auditing for
 scientific manuscripts, grant proposals, book chapters/tutorials, and faculty
 job applications:
@@ -363,7 +363,7 @@ job applications:
   for `paper/`, `grant/`, `book_chapter/` (CIDL-evolved Student/Scientist/Practitioner
   authority model), and `faculty_app/` (distilled R1 committee archetypes), with
   private named persona and rubric overrides loaded from
-  `$SCIENCE_SKILLS_PROFILE/deep-review/`. Never certifies prose voice.
+  `$RESEARCH_HARNESS_PROFILE/deep-review/`. Never certifies prose voice.
 - **Batched Skeptical Verifier & anti-committee-soup synthesis**: deterministically
   checks anchors, clusters duplicates, runs hard-capped hostile disproof batches
   (`1 / 4 / 6` calls across `Fast` / `Standard` / `Exhaustive` modes) to cut
@@ -374,8 +374,8 @@ job applications:
   questionnaire (`get_review_questionnaire` / `configure_review`) supporting
   host-native subagents and/or parallel stateless multi-CLI/HTTP worker panels
   (`agy`, `claude`, `codex`, OpenAI-compatible HTTP) behind a dual-mode
-  14-tool **MCP Toolbox** (`skills/deep-review/mcp/`), plus offline CI evals
-  and a release-triggered `B0–B3` public benchmark harness (`skills/deep-review/evals/`,
+  14-tool **MCP Toolbox** (`harness/deep-review/mcp/`), plus offline CI evals
+  and a release-triggered `B0–B3` public benchmark harness (`harness/deep-review/evals/`,
   no scheduled cron).
 - **Recorded release benchmarks (`v0.1.0`, 2026-12-10)**: controlled live
   `B0–B3` ablation on the 20-paper fast release-smoke split (`codex` /
@@ -387,9 +387,9 @@ job applications:
   **0.0%** prompt-injection flip rate with **100.0%** parser-alert & flaw
   recall across all four ablations (with tighter `B2`/`B3` finding-volume
   deduplication queued for v0.2; full tables in
-  `skills/deep-review/references/benchmarks.md`).
+  `harness/deep-review/references/benchmarks.md`).
 
-### Hypothesis-Gen (`skills/hypothesis-gen`)
+### Hypothesis-Gen (`harness/hypothesis-gen`)
 Standalone, domain- and harness-independent scientific hypothesis generation,
 falsification-first reflection, proximity clustering, order-invariant
 Bradley-Terry tournament ranking, non-destructive multi-operator evolution,
@@ -423,31 +423,31 @@ and contrastive discriminating experiment design:
   into subsequent rounds, and designs **Contrastive Discriminating
   Experiments** separating top competing hypotheses.
 - **Modular `co-scientist` handoff & public benchmark harness**: ships a
-  13-tool dual-mode **MCP Toolbox** (`skills/hypothesis-gen/mcp/`), private
-  profile preset overrides (`$SCIENCE_SKILLS_PROFILE/hypothesis-gen/`),
+  13-tool dual-mode **MCP Toolbox** (`harness/hypothesis-gen/mcp/`), private
+  profile preset overrides (`$RESEARCH_HARNESS_PROFILE/hypothesis-gen/`),
   versioned `hypothesis_handoff.json` (`schema_version: "1.0.0"`) export for
   downstream `co-scientist` Phase 2/3 composition, offline CI starter evals,
   and a checkpointed `B0`–`B3-ensemble` public benchmark harness
-  (`skills/hypothesis-gen/evals/benchmarks/`).
+  (`harness/hypothesis-gen/evals/benchmarks/`).
 
-### Skill-Update (`skills/skill-update`)
+### Harness-Update (`harness/harness-update`)
 On-demand, evidence-driven maintenance and recursive self-improvement for every
 current and future skill, MCP toolbox, installer, and repository script in
-`science-skills`:
+`research-harness`:
 - **Zero hardcoded skill lists & declarative contracts**: discovers targets
-  dynamically via `skills/*/SKILL.md` plus optional
-  `skills/<name>/maintenance.json` contracts (for example
-  `skills/co-writer/maintenance.json` declares `$CO_WRITER_HOME` and
-  `$SCIENCE_SKILLS_PROFILE/co-writer` as read-only external boundaries and
+  dynamically via `harness/*/SKILL.md` plus optional
+  `harness/<name>/maintenance.json` contracts (for example
+  `harness/co-writer/maintenance.json` declares `$CO_WRITER_HOME` and
+  `$RESEARCH_HARNESS_PROFILE/co-writer` as read-only external boundaries and
   `cowriter.py status --brief` as its read-only health probe).
 - **On-demand intake with user scoping & private store**: supports
-  `--skill <name>` (including self-updates via `--skill skill-update`),
+  `--harness <name>` (including self-updates via `--harness harness-update`),
   `--group <s1,s2,...>`, and `--all`, alongside user-supplied
   `--context-file`, `--chat-log`, `--context-text`, and `--example` inputs.
   Raw transcripts, signals, `Rejected`/`SensitiveToFiles` ledgers,
   `regression_pool/`, and `meta_eval/` archives live privately under
-  `~/.science-skills/maintenance/` (`$SCIENCE_SKILLS_MAINTENANCE_HOME`), with
-  the `science-skills` clone auto-registered in `workspaces.json` and external
+  `~/.research-harness/maintenance/` (`$RESEARCH_HARNESS_MAINTENANCE_HOME`), with
+  the `research-harness` clone auto-registered in `workspaces.json` and external
   project repos strictly opt-in.
 - **Contamination-filtered Stage 1 harvesting & 0% egress leak gate**:
   collects from user context, Claude JSONL, dynamically discovered Codex
@@ -475,9 +475,9 @@ current and future skill, MCP toolbox, installer, and repository script in
   `test_reg_*.py` graduation, 2-model consensus or Mode A triage on `DISPUTED`
   blocks), and requires explicit human Mode A approval (`adopt | test | hold |
   reject`) before merging to `main` via a 14-tool dual-mode **MCP Toolbox**
-  (`skills/skill-update/mcp/`) and CLI (`skills/skill-update/scripts/skill_update.py`).
+  (`harness/harness-update/mcp/`) and CLI (`harness/harness-update/scripts/harness_update.py`).
 
-### Co-Writer (`skills/co-writer`)
+### Co-Writer (`harness/co-writer`)
 Writes and rewrites prose in the author's own voice — from rough notes, an
 agent's draft or a collaborator's section — preserving the information and
 changing only how it is said, across the author's genres: papers, tutorials
@@ -508,7 +508,7 @@ folder of their private profile (`~/.co-writer/profile/`, or
   read by an agent that never saw the input answers the question the writer
   cannot — would the author have written this.
 - **Usable on day 1, grows from edits (or finished documents)**: running
-  `python3 skills/co-writer/scripts/cowriter.py init` installs a `0.0.0`
+  `python3 harness/co-writer/scripts/cowriter.py init` installs a `0.0.0`
   starter core and one starter overlay per genre that learn as you edit
   outputs. To jumpstart a genre from finished documents, extract their prose,
   run `references/extraction.md` for that genre, and answer
@@ -531,7 +531,7 @@ folder of their private profile (`~/.co-writer/profile/`, or
   and a draft is finished only when cite-check's `audit` is ok. co-writer
   keeps one check of its own — the citation set never grows or moves.
 
-### Code Style (`skills/code-style`)
+### Code Style (`harness/code-style`)
 Every line of Python an agent writes follows the
 [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html),
 with a modern toolchain in place of Google's own:
@@ -564,7 +564,7 @@ with a modern toolchain in place of Google's own:
   `plot-style`, plot-style's helper and checker, co-writer's scripts and
   co-scientist's script template are all written to it.
 
-### Jupytext (`skills/jupytext`)
+### Jupytext (`harness/jupytext`)
 An agent skill that enforces the Jupytext percent format (`py:percent`) for all generated Python scripts. Key features:
 - **Dual-Purpose Files**: Scripts are valid `.py` files AND openable as Jupyter notebooks in VS Code, JupyterLab, and PyCharm.
 - **Clean Version Control**: Produces human-readable diffs unlike JSON-based `.ipynb` files.
@@ -572,7 +572,7 @@ An agent skill that enforces the Jupytext percent format (`py:percent`) for all 
 - **Anti-Pattern Guards**: Prevents common LLM mistakes like missing headers, monolithic cells, and mixed markdown styles.
 - **Code-style inside the cells**: the complete example follows `code-style` — modules imported, constants in a configuration cell, the figure closed once saved.
 
-### Plot Style (`skills/plot-style`)
+### Plot Style (`harness/plot-style`)
 Enforces a single publication matplotlib aesthetic on every figure, derived from
 the figure code in real AASTeX (AJ/ApJ) manuscripts. Key features:
 - **Journal geometry**: figure widths are always the measured `\columnwidth` or
@@ -599,7 +599,7 @@ the figure code in real AASTeX (AJ/ApJ) manuscripts. Key features:
   plotting script for invented figure sizes, vector output, boxed legends,
   hand-picked colours, unrequested third-party palettes and numeric font sizes.
 
-### Slides Style (`skills/slides-style`)
+### Slides Style (`harness/slides-style`)
 Unified presentation skill enforcing the author's house design system across
 Google Slides, PowerPoint (PPTX), PDF, and web-based 3Blue1Brown-style animated
 decks (merged from the former `slides-style` and `slides-animated` skills). The
@@ -678,7 +678,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   ported and generalized from
   **[biprateep/we-have-alphaevolve-at-home](https://github.com/biprateep/we-have-alphaevolve-at-home)**
   (`v0.3.0`, © 2026 Local AlphaEvolve Contributors, Apache 2.0) into a 100%
-  Python stdlib-only shared package reused by `skills/deep-review/` (via thin
+  Python stdlib-only shared package reused by `harness/deep-review/` (via thin
   re-export shims) and future skills. Extends the upstream layer with an
   extensible backend registry (`registry.py`), single non-interactive
   `BROWSER=false` pre-flight auth probes (`discovery.py`), batch auth/quota
@@ -701,7 +701,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   **[actions/deploy-pages](https://github.com/actions/deploy-pages)**
   (`v4`, MIT).
 
-### Co-Scientist (`skills/co-scientist`)
+### Co-Scientist (`harness/co-scientist`)
 
 - **[K-Dense-AI/scientific-agent-skills](https://github.com/K-Dense-AI/scientific-agent-skills)**
   (`skills/scientific-brainstorming`): supplied the initial scientific
@@ -750,7 +750,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
     [arXiv:2205.01833](https://arxiv.org/abs/2205.01833): literature discovery
     endpoints.
 
-### Cite-Check (`skills/cite-check`)
+### Cite-Check (`harness/cite-check`)
 
 - **[cheyanneshariat/OverCite](https://github.com/cheyanneshariat/OverCite)**
   and **[biprateep/zerovibes](https://github.com/biprateep/zerovibes)**:
@@ -767,7 +767,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   informed atomic claim decomposition (`register_claims`), explicit unchecked
   states, prioritized verification budgets (`verification_job`), actionable
   correction reports with annotated source copies (`correction_report`), and
-  controlled planted-error evaluation (`skills/cite-check/evals/`).
+  controlled planted-error evaluation (`harness/cite-check/evals/`).
 - **Bibliographic registries, APIs & metadata standards**:
   - **NASA ADS** — M. J. Kurtz et al. (2000), *"The NASA Astrophysics Data
     System: Overview"*, *A&AS* 143, 41,
@@ -819,8 +819,8 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
     (output schemas in `references/schemas/`), and **ISO 4 / ISSN LTWA**
     (venue abbreviation matching).
 - **Public benchmark datasets & evaluation references**
-  (`skills/cite-check/benchmarks/README.md`; downloaded on demand into
-  gitignored `/.benchmark-cache/`, never bundled into `science-skills`):
+  (`harness/cite-check/benchmarks/README.md`; downloaded on demand into
+  gitignored `/.benchmark-cache/`, never bundled into `research-harness`):
   - **HALLMARK v1.2** — [rpatrik96/hallmark](https://github.com/rpatrik96/hallmark)
     ([arXiv:2607.18360](https://arxiv.org/abs/2607.18360), MIT): Track A primary
     reference-existence and bibliographic-integrity benchmark.
@@ -848,7 +848,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   `references/acquisition-efficiency.md`), **[pypdf](https://pypdf.readthedocs.io/)**
   (BSD-3-Clause), and **[PyYAML](https://pyyaml.org/)** (MIT).
 
-### Deep Review (`skills/deep-review`)
+### Deep Review (`harness/deep-review`)
 
 - **Google PAT & Deep Review** — R. Jayaram, S. Tyler, D. Woodruff, C. Cortes,
   Y. Matias, V. Mirrokni & V. Cohen-Addad (2026), *"Towards Automating
@@ -883,7 +883,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
     ([TU2021/PaperAudit](https://github.com/TU2021/PaperAudit),
     **CC-BY-NC-SA-4.0**): evidence-first flaw-detection taxonomy and opt-in
     research benchmark target (guarded by `--allow-noncommercial`; never
-    bundled into MIT `science-skills`).
+    bundled into MIT `research-harness`).
   - **DeepReviewer 2.0** (2026), *"DeepReviewer 2.0: A Traceable Agentic System
     for Auditable Scientific Peer Review"*,
     [arXiv:2604.09590](https://arxiv.org/abs/2604.09590)
@@ -969,7 +969,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   architectural inspiration for two-phase scoping, adversarial verification
   gates, `(section, paragraph, sentence)` coordinate maps, and untrusted-text
   XML escaping (**design inspiration only; no proprietary code copied**).
-- **Runtime Python dependencies** (`skills/deep-review/mcp/requirements.txt`):
+- **Runtime Python dependencies** (`harness/deep-review/mcp/requirements.txt`):
   **[pypdfium2](https://github.com/pypdfium2-team/pypdfium2)** (Apache 2.0 /
   BSD-3-Clause), **[Pillow](https://python-pillow.org/)** (HPND / MIT-CMU),
   **[pypdf](https://pypdf.readthedocs.io/)** (BSD-3-Clause),
@@ -977,7 +977,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   **[PyYAML](https://pyyaml.org/)** (MIT), and
   **[tomlkit](https://github.com/python-poetry/tomlkit)** (MIT).
 
-### Hypothesis-Gen (`skills/hypothesis-gen`)
+### Hypothesis-Gen (`harness/hypothesis-gen`)
 
 - **Google AI Co-Scientist** — J. Gottweis, W.-H. Weng, A. Daryin, T. Tu et al.
   (2026), *"Accelerating scientific discovery with Co-Scientist"*, *Nature*
@@ -1065,7 +1065,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
     for global Bradley-Terry ranking over sparse pairwise judgments instead of
     path-dependent sequential Elo.
 - **Empirical failure-mode studies & public benchmarks**
-  (`skills/hypothesis-gen/evals/benchmarks/`):
+  (`harness/hypothesis-gen/evals/benchmarks/`):
   - **DiscoveryBench** — B. P. Majumder, H. Surana, D. Agarwal, B. D. Mishra
     et al. (2025), *"DiscoveryBench: Towards Data-Driven Discovery with Large
     Language Models"*, *ICLR 2025*,
@@ -1087,7 +1087,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
     [ankitala/ResearchBench](https://github.com/ankitala/ResearchBench) **MIT**;
     dataset HF [ankilok/ResearchBench](https://huggingface.co/datasets/ankilok/ResearchBench)
     **CC-BY-NC-4.0**, gated): opt-in non-commercial benchmark target guarded by
-    `--allow-noncommercial` (**never bundled into MIT `science-skills`**).
+    `--allow-noncommercial` (**never bundled into MIT `research-harness`**).
   - **MechHypoBench** — X. Xie, Q. Long, M. Xiao, W. Ju, Y. Zhou, H. Zhu &
     X. Wang (2026), *"From Scientific Observations to Mechanisms: Benchmarking
     Hypothesis Generation by AI Scientists"*,
@@ -1121,11 +1121,11 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
 - **Internal repository lineage**: reuses `shared/llm_backends/` (adapted from
   [biprateep/we-have-alphaevolve-at-home](https://github.com/biprateep/we-have-alphaevolve-at-home)
   `v0.3.0`, Apache 2.0), generalizes brainstorming strategy lenses from
-  `skills/co-scientist/references/strategies/`, delegates citation verification
-  to `skills/cite-check/`, and mirrors `skills/deep-review/`'s dual-mode
+  `harness/co-scientist/references/strategies/`, delegates citation verification
+  to `harness/cite-check/`, and mirrors `harness/deep-review/`'s dual-mode
   MCP/CLI and benchmark harness conventions.
 
-### Skill-Update (`skills/skill-update`)
+### Harness-Update (`harness/harness-update`)
 
 - **Google Dream-RSI** — T. Zheng, X. Wu, Z. Zhang, Z. He, C. Zhang,
   B. Coleman et al. (2026), *"Dream-RSI: Recursive Self-Improvement through
@@ -1215,12 +1215,12 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
 - **Internal repository lineage**: reuses `shared/llm_backends/` for
   cross-family multi-CLI/HTTP execution (`BROWSER=false`, `AuthCircuitBreaker`,
   `0o555` empty-cwd `agy` isolation, ephemeral `CODEX_HOME`) and adapts
-  `skills/co-writer/` (`v1.1.0`, MIT) external-store, cross-harness transcript
+  `harness/co-writer/` (`v1.1.0`, MIT) external-store, cross-harness transcript
   harvesting, `_opaque_writes`/`agent_spans` contamination guards, and
   persistent `Rejected` ledger idioms while keeping `$CO_WRITER_HOME` strictly
-  owned by `co-writer` via `skills/co-writer/maintenance.json`.
+  owned by `co-writer` via `harness/co-writer/maintenance.json`.
 
-### Co-Writer (`skills/co-writer`)
+### Co-Writer (`harness/co-writer`)
 
 - **[lout33/writing-style-skill](https://github.com/lout33/writing-style-skill)**:
   packaging pattern — a thin `SKILL.md` over a separate voice profile and the
@@ -1245,7 +1245,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   papers and empirically rejected as a voice signal in favor of qualitative
   extraction, author interviews, and verbatim specimens.
 
-### Code Style (`skills/code-style`)
+### Code Style (`harness/code-style`)
 
 - **[Google Python Style Guide](https://google.github.io/styleguide/pyguide.html)**
   and its **[pylintrc](https://google.github.io/styleguide/pylintrc)**
@@ -1268,7 +1268,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   `references/rules.md` (§3.16.5) as the worked example of paper-derived
   mathematical notation (`A`, `C`, `Y`) in internal scientific code.
 
-### Jupytext (`skills/jupytext`)
+### Jupytext (`harness/jupytext`)
 
 - **[mwouts/jupytext](https://github.com/mwouts/jupytext)** (M. Wouts, MIT;
   [documentation](https://jupytext.readthedocs.io/)): source of the `py:percent`
@@ -1276,7 +1276,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   `# %% [markdown]` cell delimiters, cell metadata tags, commented magics, and
   `jupytext --to ipynb` / `--sync` round-tripping.
 
-### Plot Style (`skills/plot-style`)
+### Plot Style (`harness/plot-style`)
 
 - **[biprateep/desi-deep-pilot](https://github.com/biprateep/desi-deep-pilot)**
   (`notebooks/paper_*.ipynb` and `notebooks/utils.py`): source of the measured
@@ -1296,7 +1296,7 @@ skill, follow the source-attribution rules in [AGENTS.md](AGENTS.md).
   (B. Jackowski & J. M. Nowacki, GUST Font License) — the serif fallback chain
   enforced by `use_style()` and `verify_style()`.
 
-### Slides Style (`skills/slides-style`)
+### Slides Style (`harness/slides-style`)
 
 - **Author's presentation corpus (2021–2026)**: empirically measured from the
   XML of eleven of the author's decks (`example-slides/`, summarized in

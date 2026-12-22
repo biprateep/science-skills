@@ -1,6 +1,6 @@
 # Documentation Site Maintenance Guide
 
-This repository's GitHub Pages site (`https://biprateep.github.io/science-skills/`) is built with **[Zensical](https://zensical.org/)**. It is designed as a single directly editable Markdown page (`docs/index.md`) that both humans and AI agents can maintain with minimal friction and expand to multiple pages whenever needed.
+This repository's GitHub Pages site (`https://biprateep.github.io/research-harness/`) is built with **[Zensical](https://zensical.org/)**. It is designed as a single directly editable Markdown page (`docs/index.md`) that both humans and AI agents can maintain with minimal friction and expand to multiple pages whenever needed.
 
 ## File Map
 
@@ -9,22 +9,22 @@ This repository's GitHub Pages site (`https://biprateep.github.io/science-skills
 | `zensical.toml` | Zensical site configuration (`[project]`, `[project.theme]`, light/dark palettes, Markdown extensions, Mermaid support, `nav`). |
 | `docs/index.md` | The single Markdown source of truth rendered into the published site. |
 | `docs/requirements.txt` | Pinned `zensical` dependency for local builds and GitHub Actions. |
-| `docs/tests/test_docs_site.py` | Automated checks for `zensical.toml`, 1:1 skill coverage, required sections, hygiene, and builds. |
+| `docs/tests/test_docs_site.py` | Automated checks for `zensical.toml`, 1:1 harness coverage, required sections, hygiene, and builds. |
 | `.github/workflows/pages.yml` | GitHub Actions workflow that runs `zensical build --clean`, runs `python3 -m pytest docs/tests -q`, and deploys `./site` to GitHub Pages. |
 
 ## Routine Updates
 
 ### Edit site copy or installation instructions
 
-Edit `docs/index.md` directly. Keep external repository links pointed at `https://github.com/biprateep/science-skills/blob/main/...` (relative links to files outside `docs/` will not resolve in the built site). Never include machine-specific home-directory paths, personal emails, or secrets.
+Edit `docs/index.md` directly. Keep external repository links pointed at `https://github.com/biprateep/research-harness/blob/main/...` (relative links to files outside `docs/` will not resolve in the built site). Never include machine-specific home-directory paths, personal emails, or secrets.
 
-### Add a new skill
+### Add a new harness
 
-Whenever a new `skills/<slug>/SKILL.md` is added to the repository:
+Whenever a new `harness/<slug>/SKILL.md` is added to the repository:
 
-1. Add a row to the **Skills** summary table in `docs/index.md` with its slug, category, runtime, private-profile flag, composed skills, and GitHub link (`skills/<slug>/SKILL.md`).
+1. Add a row to the **Harnesses** summary table in `docs/index.md` with its slug, category, runtime, private-profile flag, composed harnesses, and GitHub link (`harness/<slug>/SKILL.md`).
 2. Add a concise 2–3 line bullet under the matching category subsection in `docs/index.md`.
-3. Update the skill count (if referenced) and run `python3 -m pytest docs/tests -q` to verify 1:1 coverage across `skills/*/SKILL.md`.
+3. Update the harness count (if referenced) and run `python3 -m pytest docs/tests -q` to verify 1:1 coverage across `harness/*/SKILL.md`.
 
 ### Record verified benchmark results
 
